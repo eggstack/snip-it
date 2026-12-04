@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`snip-format` — the snippet record as a shared crate.** `Snippet`,
+  `Snippets` and their pet-compatible serde alias table move to a workspace
+  member with one dependency (`serde`): no file I/O, no TOML version, no id
+  repair, no library registry. `snip-it` re-exports the types so record
+  construction and the TOML fixtures are unchanged; the `ProtoSnippet`
+  conversion became a free function, because the orphan rule forbids the
+  `From` impl once the record is foreign. The crate declares
+  `edition = "2021"` / `rust-version = "1.89"` deliberately, below this
+  workspace's policy, because an external consumer builds on 1.89. It is
+  published before `snip-it`; see `RELEASING.md`.
+
 - **`snp organize` — non-interactive folder and favorite updates.** A shared
   `update_snippet_fields` primitive mirrors the M001 delete sequence for the
   local-only `folders` and `favorite` fields. `snp organize` (alias `o`) and

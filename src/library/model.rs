@@ -3,60 +3,26 @@
 //! Library data model: [`Snippet`], [`Snippets`], [`LibraryConfig`],
 //! [`LibraryMeta`], read-only resolution types, and pure validation helpers.
 
-use crate::error::{SnipError, SnipResult};
+use crate::error::SnipError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-/// Container for a collection of snippets.
-///
-/// Wraps a list of [`Snippet`] items and optional folder structure.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct Snippets {
-    // `snippets` is pet's canonical table name. Keep `Snippets` as an alias
-    // so existing snp libraries and premade collections continue to load.
-    #[serde(rename = "snippets", alias = "Snippets", default)]
-    pub snippets: Vec<Snippet>,
-    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
-    pub folders: Vec<String>,
-}
+// The record and its TOML dialect live in the snip-format crate so a second
+// program can share one definition of a snippet (see ADR-0081 in the codegg
+// repository). This module keeps the re-export, so every existing
+// `crate::library::model::Snippet` path and inherent method still resolves.
+pub use snip_format::{Snippet, Snippets};
 
-/// Individual snippet with metadata.
-///
-/// A snippet contains a command to execute along with optional description,
-/// tags, and sync-related fields. The command may include variables using
-/// `<name>` or `<name=default>` syntax.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct Snippet {
-    #[serde(rename = "id", alias = "Id", alias = "ID", default)]
-    pub id: String,
-    #[serde(alias = "Description", alias = "name", default)]
-    pub description: String,
-    #[serde(rename = "output", alias = "Output", default)]
-    pub output: String,
-    #[serde(
-        rename = "tag",
-        alias = "Tag",
-        alias = "Tags",
-        alias = "tags",
-        default,
-        skip_serializing_if = "Vec::is_empty"
-    )]
-    pub tags: Vec<String>,
-    #[serde(alias = "Command", alias = "cmd", default)]
-    pub command: String,
-    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
-    pub folders: Vec<String>,
-    #[serde(default)]
-    pub favorite: bool,
-    #[serde(default)]
-    pub created_at: i64,
-    #[serde(default)]
-    pub updated_at: i64,
-    #[serde(default)]
-    pub device_id: String,
-    #[serde(default)]
-    pub deleted: bool,
+use snip_format::SnippetError;
+
+impl From<SnippetError> for SnipError {
+    /// The record type reports why it refused a construction; this crate's
+    /// error renders it. The wording is preserved, so a user-visible message
+    /// does not depend on which crate raised it.
+    fn from(error: SnippetError) -> Self {
+        SnipError::runtime_error(error.title(), Some(error.detail()))
+    }
 }
 
 /// Configuration for managing snippet libraries.
@@ -322,38 +288,4 @@ pub(crate) fn validate_library_name(name: &str) -> Result<(), (&'static str, &'s
         ));
     }
     Ok(())
-}
-
-impl Snippet {
-    /// Creates a new snippet with the given description, command, and tags.
-    ///
-    /// Returns an error if the command or description is empty/whitespace.
-    pub fn new(description: String, command: String, tags: Vec<String>) -> SnipResult<Self> {
-        if command.trim().is_empty() {
-            return Err(SnipError::runtime_error(
-                "Empty command",
-                Some("Snippet command cannot be empty"),
-            ));
-        }
-        if description.trim().is_empty() {
-            return Err(SnipError::runtime_error(
-                "Empty description",
-                Some("Snippet description cannot be empty"),
-            ));
-        }
-        let now = time::OffsetDateTime::now_utc().unix_timestamp();
-        Ok(Self {
-            id: String::new(),
-            description,
-            command,
-            tags,
-            output: String::new(),
-            folders: Vec::new(),
-            favorite: false,
-            created_at: now,
-            updated_at: now,
-            device_id: String::new(),
-            deleted: false,
-        })
-    }
 }

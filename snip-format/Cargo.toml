@@ -1,0 +1,30 @@
+[package]
+name = "snip-format"
+version = "0.1.0"
+edition = "2021"
+# Deliberately lower than this workspace's 1.94 / edition-2024 policy. This
+# crate is a shared type definition, and its first consumer outside this
+# workspace builds on 1.89. Do not raise either value without checking that
+# consumer; the rest of the workspace stays on 1.94 / 2024.
+rust-version = "1.89"
+description = "The snip-it snippet record and its TOML dialect: types and validation only"
+license = "MIT"
+authors = ["David Bowman <dbowman91@proton.me>"]
+homepage = "https://github.com/eggstack/snip-it"
+repository = "https://github.com/eggstack/snip-it"
+readme = "README.md"
+keywords = ["snippets", "toml", "serde", "format"]
+categories = ["encoding", "development-tools"]
+
+# Publishable, and it must be: the root package depends on it by version and
+# path, so a path-only dependency would make 'cargo publish -p snip-it' fail.
+# See RELEASING.md for the dependency order.
+
+[dependencies]
+serde = { version = "1.0", default-features = false, features = ["derive", "std"] }
+
+[dev-dependencies]
+# Dev-only. The crate must not depend on a TOML version at all: each consumer
+# parses and serialises with its own, and that is what lets two programs a
+# major apart share this type.
+toml = "1.1"

@@ -312,7 +312,7 @@ fn handle_library_not_found(
 
     tracing::info!(library = %lib_name, server_id = %server_lib.id, "Re-created and relinked library");
     let local_snippets_for_retry: Vec<ProtoSnippet> =
-        snippets.snippets.iter().map(ProtoSnippet::from).collect();
+        snippets.snippets.iter().map(to_proto_snippet).collect();
     let retry_result =
         runtime.block_on(client.sync_encrypted(local_snippets_for_retry, 0, &server_lib.id));
     match retry_result {
@@ -454,19 +454,22 @@ fn check_and_complete_recovery_markers(
     Ok(completed)
 }
 
-impl From<&Snippet> for ProtoSnippet {
-    fn from(s: &Snippet) -> Self {
-        ProtoSnippet {
-            id: s.id.clone(),
-            description: s.description.clone(),
-            command: s.command.clone(),
-            tags: s.tags.clone(),
-            created_at: s.created_at,
-            updated_at: s.updated_at,
-            device_id: s.device_id.clone(),
-            deleted: s.deleted,
-            encrypted: false,
-        }
+/// Converts a local record to the wire message.
+///
+/// A free function rather than `impl From<&Snippet> for ProtoSnippet`: both
+/// types are foreign to this crate now that the record lives in `snip-format`,
+/// and the orphan rule forbids that impl.
+fn to_proto_snippet(snippet: &Snippet) -> ProtoSnippet {
+    ProtoSnippet {
+        id: snippet.id.clone(),
+        description: snippet.description.clone(),
+        command: snippet.command.clone(),
+        tags: snippet.tags.clone(),
+        created_at: snippet.created_at,
+        updated_at: snippet.updated_at,
+        device_id: snippet.device_id.clone(),
+        deleted: snippet.deleted,
+        encrypted: false,
     }
 }
 
@@ -1051,7 +1054,7 @@ pub(crate) fn run_sync_with_limits(
 
         if direction == SyncDirection::Push || direction == SyncDirection::Bidirectional {
             let local_snippets: Vec<ProtoSnippet> =
-                snippets.snippets.iter().map(ProtoSnippet::from).collect();
+                snippets.snippets.iter().map(to_proto_snippet).collect();
 
             if local_snippets.is_empty() && direction == SyncDirection::Push {
                 tracing::info!(library = %lib_name, "No local changes to push, skipping");
@@ -1883,7 +1886,7 @@ mod tests {
     }
 
     fn as_proto(snippet: &Snippet) -> ProtoSnippet {
-        ProtoSnippet::from(snippet)
+        to_proto_snippet(snippet)
     }
 
     fn as_snippet(snippet: &ProtoSnippet) -> Snippet {
@@ -2419,7 +2422,7 @@ mod tests {
             deleted: false,
         };
 
-        let proto: ProtoSnippet = (&local).into();
+        let proto: ProtoSnippet = to_proto_snippet(&local);
 
         // ProtoSnippet should carry sync-relevant fields
         assert_eq!(proto.id, "test-id");

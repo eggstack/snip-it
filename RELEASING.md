@@ -15,21 +15,29 @@ automated publish workflow and no crates.io token in GitHub Actions.
 
 ## Crates and dependency order
 
-The workspace contains three crates published in dependency order:
+The workspace contains four crates published in dependency order:
 
 | Order | Crate | Depends on |
 |-------|-------|------------|
-| 1 | `snip-proto` | (none) |
-| 2 | `snip-sync` | `snip-proto` |
-| 3 | `snip-it` | `snip-proto`, `snip-sync` |
+| 1 | `snip-format` | (none) |
+| 2 | `snip-proto` | (none) |
+| 3 | `snip-sync` | `snip-proto` |
+| 4 | `snip-it` | `snip-format`, `snip-proto`, `snip-sync` |
 
 **Only publish crates whose version changed.**
+
+**A newly added dependency is published before the first verification that
+includes it.** `cargo package -p snip-it` — and therefore
+`release-check.sh verify` — fails while any root dependency is absent from
+crates.io. Publish the new crate once (bump, commit, `cargo publish -p <crate>`,
+wait for the index), then run the normal flow.
 
 ## Version bump rules
 
 1. Update `version` in the crate's `Cargo.toml`.
 2. If `snip-proto` changed, also update the `snip-proto` dependency
-   version in `snip-sync` and `snip-it`.
+   version in `snip-sync` and `snip-it`. If `snip-format` changed, update the
+   `snip-format` dependency version in `snip-it`.
 3. Commit the version bump.
 
 ## Pre-release checklist
@@ -138,6 +146,14 @@ Linux is built and smoke-tested natively on `ubuntu-24.04-arm`.
    c. Run `cargo publish -p <crate>` manually.
    d. Wait until crates.io indexes that version before publishing dependents.
 
+### If snip-format changed
+
+```bash
+cargo publish -p snip-format
+# Wait for crates.io to index (usually < 1 minute)
+cargo publish -p snip-it
+```
+
 ### If only snip-it changed
 
 ```bash
@@ -165,6 +181,7 @@ cargo publish -p snip-it
 Before publishing, validate each crate with the script:
 
 ```bash
+bash scripts/release-check.sh dry-run snip-format
 bash scripts/release-check.sh dry-run snip-proto
 bash scripts/release-check.sh dry-run snip-sync
 bash scripts/release-check.sh dry-run snip-it

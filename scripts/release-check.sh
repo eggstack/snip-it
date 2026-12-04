@@ -7,7 +7,7 @@
 #   bash scripts/release-check.sh dry-run <crate>    Validate one crate for publishing (dry-run)
 #
 # The verify mode requires a clean working tree. The dry-run mode
-# accepts only snip-proto, snip-sync, or snip-it.
+# accepts only snip-format, snip-proto, snip-sync, or snip-it.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,7 +18,7 @@ usage() {
     echo "  bash scripts/release-check.sh tag <tag>          Validate a release tag and print JSON metadata"
     echo "  bash scripts/release-check.sh dry-run <crate>    Per-crate publish dry-run"
     echo ""
-    echo "Accepted crate names: snip-proto, snip-sync, snip-it"
+    echo "Accepted crate names: snip-format, snip-proto, snip-sync, snip-it"
     exit 2
 }
 
@@ -170,6 +170,7 @@ run_verify() {
 
     echo ""
     echo "=== Phase 4: Package validation ==="
+    cargo package -p snip-format --locked
     cargo package -p snip-proto --locked
     cargo package -p snip-sync --locked
     cargo package -p snip-it --locked
@@ -182,9 +183,9 @@ run_dry_run() {
     local crate="$1"
 
     case "$crate" in
-        snip-proto|snip-sync|snip-it) ;;
+        snip-format|snip-proto|snip-sync|snip-it) ;;
         *)
-            echo "ERROR: Unknown crate '$crate'. Accepted: snip-proto, snip-sync, snip-it"
+            echo "ERROR: Unknown crate '$crate'. Accepted: snip-format, snip-proto, snip-sync, snip-it"
             exit 2
             ;;
     esac
