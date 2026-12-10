@@ -471,17 +471,18 @@ byte for byte.
 The publish order is fixed, because each crate depends on the previous one:
 
 ```
-snip-proto  →  snip-sync  →  snip-it
+snip-format  →  snip-proto  →  snip-sync  →  snip-it
 ```
 
 | Crate | Version | Path dependency |
 |-------|---------|-----------------|
+| `snip-format` | 0.1.0 | — |
 | `snip-proto` | 0.1.4 | — |
-| `snip-sync` | 0.2.0 | `snip-proto = { version = "0.1.4", path = "../snip-proto" }` (`snip-sync/Cargo.toml:58`) |
-| `snip-it` | 1.4.1 | `snip-proto = { version = "0.1.4", path = "snip-proto" }` (`Cargo.toml:140`) |
+| `snip-sync` | 0.2.1 | `snip-proto = { version = "0.1.4", path = "../snip-proto" }` (`snip-sync/Cargo.toml:58`) |
+| `snip-it` | 1.5.0 | `snip-proto = { version = "0.1.4", path = "snip-proto" }` (`Cargo.toml:151`) |
 
 **A proto change requires bumping `snip-proto`'s version in both
-dependents.** `snip-sync/Cargo.toml:58` and `Cargo.toml:140` both pin
+dependents.** `snip-sync/Cargo.toml:58` and `Cargo.toml:151` both pin
 `version = "0.1.4"`; after a proto change both must be updated to the new
 version, or `crates.io` will resolve the old published `snip-proto`.
 

@@ -35,7 +35,7 @@
   occurrence indices from the same sequence regardless of branch. Inserting or
   reordering identical-content snippets can therefore shift the provisional IDs
   of *other* missing-ID snippets — accepted churn after a sync merge, not a bug.
-- **`Snippet::new()`** leaves `id` empty (`src/library/model.rs:302`); the ID is
+- **`Snippet::new()`** leaves `id` empty (`snip-format/src/lib.rs:124`); the ID is
   assigned at the next load.
 
 > Historical note: the load path was UUID v4 before the deterministic-ID change.

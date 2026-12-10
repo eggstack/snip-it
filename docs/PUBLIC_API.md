@@ -32,7 +32,7 @@ library — it is a standalone binary.  The public surface exists because:
 - The crate root doc comment now lists the supported API explicitly.
 - The `data` subcommand group is a compatibility alias layer reusing the
   canonical `validate`/`backup`/`restore`/`repair`/`status` args
-  (`snp data validate|backup|restore|repair|status`).
+  (`snp data validate|backup|restore|repair|status|delete|organize`).
 
 ---
 
@@ -246,7 +246,7 @@ to external consumers.*
 
 | Item | Classification | Notes |
 |------|---------------|-------|
-| `pub mod backup_archive` … `pub mod validate_cmd` (26 command modules) | **application-internal** | All CLI command modules |
+| `pub mod backup_archive` … `pub mod validate_cmd` (27 command modules) | **application-internal** | All CLI command modules |
 | `pub enum ExpandedCommand` | **application-internal** | Command expansion result |
 | `pub fn get_config_path()` | **application-internal** | Config path resolution |
 | `pub fn get_library_path()` | **application-internal** | Library path resolution |
@@ -466,7 +466,7 @@ only a `pub(crate) use snip_proto as proto;` alias).
 ### High priority (should narrow)
 
 1. **`pub mod commands`** → `pub(crate)` — No external consumer needs CLI
-   command implementations.  The 26 command modules and their helpers are purely
+   command implementations.  The 27 command modules and their helpers are purely
    binary-internal.
 
 2. **`pub mod auto_sync`** → `pub(crate)` — The entire auto-sync subsystem

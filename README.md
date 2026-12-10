@@ -113,59 +113,40 @@ snp get --query 'push a branch' --json
   "description": "Push a branch",
   "command": "git push origin <branch=main>",
   "expanded": "git push origin main",
-  "tags": [
-    "git",
-    "release"
-  ],
+  "tags": ["git", "release"],
   "library": "snippets",
   "library_id": ""
 }
 ```
 
-`snp get` exits **3** when nothing matches and **5** when a query matches more
-than one snippet (default `--resolution unique`). For machine-readable listings
-use `snp list --json` or `snp list --csv`. The full exit-code table is in
+The full envelope is in
+[docs/JSON_SCHEMAS.md](docs/JSON_SCHEMAS.md#get---json). `snp get` exits **3**
+when nothing matches and **5** when a query matches more than one snippet
+(default `--resolution unique`). For machine-readable listings use `snp list
+--json` or `snp list --csv`. The full exit-code table is in
 [docs/EXIT_CODES.md](docs/EXIT_CODES.md).
 
-## Libraries
+## What else it does
 
-Snippets live in libraries. A fresh install uses a single `snippets` library;
-create more when you want to separate contexts.
-
-```bash
-snp library create work
-snp library set-primary work
-snp new 'kubectl get pods' --description 'Pods' --library work
-snp list --library work
-```
-
-Where supported, `--library all` targets every library at once. `all` is a
-reserved name and cannot be used as a library name. See
-[docs/LIBRARY_SCOPE.md](docs/LIBRARY_SCOPE.md).
-
-## Shell integration
-
-`snp shell init` prints functions and widgets for bash, zsh, and fish. Inspect
-the output before sourcing it. It installs no key bindings by default.
-
-```bash
-snp shell init bash              # inspect the generated code
-# After review, add this line to ~/.bashrc:
-eval "$(snp shell init bash)"
-snp doctor --check-shell bash
-```
-
-## Also available
+[docs/COMMANDS.md](docs/COMMANDS.md) lists every command. The ones worth
+knowing before you start:
 
 | Feature | Command | Detail |
 |---------|---------|--------|
+| Keep snippets in separate libraries | `snp library create work` | [user guide](docs/USER_GUIDE.md#libraries) |
+| Print a snippet without running it | `snp select` | [command overview](docs/COMMANDS.md) |
+| Set favorites and folders without a TUI | `snp organize --id <id> --favorite` | [user guide](docs/USER_GUIDE.md#scripting-with-snp-organize) |
+| Delete a snippet without a TUI | `snp delete --query 'push a branch'` | [user guide](docs/USER_GUIDE.md#scripting-with-snp-delete) |
 | Import from [pet](https://github.com/knqyf263/pet) | `snp import pet <file> --dry-run` | [docs/PET_COMPATIBILITY.md](docs/PET_COMPATIBILITY.md) |
-| Self-hosted encrypted sync | `snp register --server <url>` then `snp sync run` | [snip-sync/README.md](snip-sync/README.md) |
-| Auto-sync after local edits | `snp sync config --auto-sync on` | [docs/USER_GUIDE.md](docs/USER_GUIDE.md#auto-sync) |
+| Shell integration for bash, zsh, fish | `snp shell init bash` | [user guide](docs/USER_GUIDE.md#shell-integration) |
+| Shell completions | `snp completions bash` | [user guide](docs/USER_GUIDE.md#shell-completions) |
 | Coding agents (MCP) | `snp mcp instructions claude` | [docs/MCP.md](docs/MCP.md) |
-| Delete a snippet without a TUI | `snp delete --query 'push a branch'` | [docs/USER_GUIDE.md](docs/USER_GUIDE.md#scripting-with-snp-delete) |
-| Themes | press `e` in the TUI, or edit `themes.toml` | [docs/USER_GUIDE.md](docs/USER_GUIDE.md#themes) |
-| Diagnostics | `snp doctor --library <name>` | [docs/USER_GUIDE.md](docs/USER_GUIDE.md#troubleshooting-and-recovery) |
+| Premade snippet libraries | `snp premade list` | [user guide](docs/USER_GUIDE.md#premade-libraries) |
+| Self-hosted encrypted sync | `snp register --server <url>` then `snp sync run` | [snip-sync/README.md](snip-sync/README.md) |
+| Auto-sync after local edits | `snp sync config --auto-sync on` | [user guide](docs/USER_GUIDE.md#auto-sync) |
+| Scheduled sync via cron | `snp cron` | [user guide](docs/USER_GUIDE.md#automation) |
+| Themes | press `e` in the TUI, or edit `themes.toml` | [user guide](docs/USER_GUIDE.md#themes) |
+| Diagnostics | `snp doctor --library <name>` | [user guide](docs/USER_GUIDE.md#troubleshooting-and-recovery) |
 
 Sync encrypts snippet content (description, command, tags) with AES-256-GCM
 before sending it, and the server stores only ciphertext for that content. Sync
@@ -177,41 +158,29 @@ travels in the clear. The server also sees your API key as a bearer token. See
 
 Everything lives under `~/.config/snp/` (or `$XDG_CONFIG_HOME/snp/`). The
 first write creates `snippets.toml`, `logs/`, and `.transaction/`; the rest
-appear as you use the features.
+appear as you use the features. The API key for sync is kept in your OS
+keychain, not in `sync.toml`.
 
-| Path | Purpose |
-|------|---------|
-| `snippets.toml` | Your snippets, as plain TOML. |
-| `libraries/` | Additional libraries, one TOML file each. |
-| `libraries.toml` | Library index and which one is primary. |
-| `sync.toml` | Sync server and account settings. |
-| `logs/` | Rotating debug logs. |
-| `.transaction/` | Crash-recovery journals. Do not edit. |
-
-The API key for sync is kept in your OS keychain, not in `sync.toml`. See
-[docs/USER_GUIDE.md](docs/USER_GUIDE.md#configuration) for the full set of
-paths, environment variables, and auto-sync settings.
+[docs/USER_GUIDE.md#configuration](docs/USER_GUIDE.md#configuration) lists every
+path and environment variable.
 
 ## Documentation
 
-Start with the [docs index](docs/README.md).
+[docs/README.md](docs/README.md) indexes every document and marks which are
+current contracts and which are archived snapshots.
 
-| Document | Subject |
-|----------|---------|
+| Start here | Subject |
+|------------|---------|
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Task-oriented guide: libraries, variables, pet import, shell integration, themes, sync, auto-sync, recovery |
-| [docs/COMMANDS.md](docs/COMMANDS.md) | Command overview and common selection behavior |
+| [docs/COMMANDS.md](docs/COMMANDS.md) | Every command and its selection behavior |
 | [docs/EXIT_CODES.md](docs/EXIT_CODES.md) | Stable exit codes 0–10 and their meaning |
 | [docs/COMMAND_CONTRACTS.md](docs/COMMAND_CONTRACTS.md) | Per-command behavior, startup recovery, stdout/stderr split |
-| [docs/LIBRARY_SCOPE.md](docs/LIBRARY_SCOPE.md) | How `--library` resolves |
-| [docs/MCP.md](docs/MCP.md) | The read-only MCP server and its tools |
-| [docs/PET_COMPATIBILITY.md](docs/PET_COMPATIBILITY.md) | Pet file compatibility and migration |
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | Sync trust boundary and what is not encrypted |
-| [docs/IDENTITY_CONTRACT.md](docs/IDENTITY_CONTRACT.md) | How snippet IDs are derived |
 | [SECURITY.md](SECURITY.md) | Reporting a vulnerability and current posture |
 
 Contributors and reviewers should start with
 [architecture/overview.md](architecture/overview.md), which includes the module
-map, cross-cutting invariants, and an index of 62 per-component deep dives.
+map, cross-cutting invariants, and an index of 63 per-component deep dives.
 
 ## License
 

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-10
+
 ### Added
 
 - **`snip-format` — the snippet record as a shared crate.** `Snippet`,
@@ -31,6 +33,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Polished onboarding, command, and Pet migration guides; corrected installer and server setup examples and removed stale compatibility roadmap details.
 - Synchronized the Security Assurance index and M002 closure with PR #71's real advisory failure and corrected green CI evidence; kept M002 conditionally closed pending the controlled suppression-removal run and Dependabot verification.
+- **The README is now a landing page, and the docs are back in sync with the
+  tree.** The library, shell-integration, and configuration detail moved out
+  of the README into `docs/USER_GUIDE.md`; the README keeps the quick start,
+  the scripting surface, and a pointer to the classified document index.
+  Stale counts, the `snp data` mirror list, command-module lists, split module
+  paths, and `path:line` citations in `AGENTS.md` and `docs/` were corrected
+  against the current tree, three broken links were repaired, and the
+  `cargo deny` gate is now described as the blocking CI step it actually is.
+  `SECURITY.md`'s supported-versions table now names the 1.5.x line, with
+  1.4.x taking security fixes and everything older unsupported.
 
 ### Changed
 
@@ -1459,6 +1471,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sync error propagation to callers
 - Premade sync returns error on failure
 
+[1.5.0]: https://github.com/eggstack/snip-it/releases/tag/v1.5.0
+[1.4.1]: https://github.com/eggstack/snip-it/releases/tag/v1.4.1
 [1.3.9]: https://github.com/eggstack/snip-it/releases/tag/v1.3.9
 [1.3.8]: https://github.com/eggstack/snip-it/releases/tag/v1.3.8
 [1.3.7]: https://github.com/eggstack/snip-it/releases/tag/v1.3.7

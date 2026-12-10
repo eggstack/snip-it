@@ -120,7 +120,7 @@ flags. Without flags, output uses the default relevance ordering.
 - **Success**: `println!("Snippet added")` to **stdout**.
 - **Errors**: To stderr via the main error handler.
 
-#### Release 2A command ingestion
+#### Command-stdin ingestion
 
 `snp new --command-stdin` explicitly assigns stdin to the command body. The
 body is read as bytes, validated as UTF-8, and passed through unchanged,
@@ -137,7 +137,7 @@ Generated `snp_new_current` and `snp_new_previous` helpers pass command text to
 this mode using the active shell's buffer/history API. They do not execute the
 text, parse history files, or install keybindings automatically.
 
-#### Release 2B file and editor ingestion
+#### File and editor ingestion
 
 `snp new --from-file` reads a file as exact UTF-8 command data. Symlinks are
 followed; the resolved target must be a regular file. The same validation as

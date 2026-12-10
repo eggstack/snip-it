@@ -4,9 +4,9 @@
 
 | Version | Supported          | Notes |
 | ------- | ------------------ | ----- |
-| 1.4.x   | :white_check_mark: | Full support |
-| 1.3.x   | :warning:          | Security fixes only |
-| < 1.3   | :x:                | Unsupported |
+| 1.5.x   | :white_check_mark: | Full support |
+| 1.4.x   | :warning:          | Security fixes only |
+| < 1.4   | :x:                | Unsupported |
 
 The table always includes the version in the repository's `Cargo.toml`; if it
 does not, this document is stale. Security fixes are backported one minor

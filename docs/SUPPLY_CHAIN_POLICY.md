@@ -196,11 +196,12 @@ All dependencies must come from crates.io (the only allowed registry). Git depen
 
 | Crate | Version | Description |
 |-------|---------|-------------|
-| `snip-it` | 1.4.1 | Main binary crate (`snp`). CLI, TUI, sync client, encryption, auto-sync. |
+| `snip-it` | 1.5.0 | Main binary crate (`snp`). CLI, TUI, sync client, encryption, auto-sync. |
+| `snip-format` | 0.1.0 | The snippet record and its pet-compatible serde aliases. No file I/O. |
 | `snip-proto` | 0.1.4 | Protobuf definitions and tonic-generated gRPC code. |
-| `snip-sync` | 0.2.0 | gRPC sync server (EggServe HTTP leaf + tonic gRPC, SQLite storage). |
+| `snip-sync` | 0.2.1 | gRPC sync server (EggServe HTTP leaf + tonic gRPC, SQLite storage). |
 
-All three crates share the same license (MIT), Rust edition (2024), and minimum supported Rust version (1.94).
+All four crates share the same license (MIT). `snip-it`, `snip-proto`, and `snip-sync` use Rust edition 2024 with a minimum supported Rust version of 1.94. `snip-format` deliberately declares edition 2021 and `rust-version = "1.89"`, because an external consumer builds on 1.89.
 
 ---
 

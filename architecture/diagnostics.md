@@ -26,7 +26,7 @@ sync/auto-sync state machine ([sync.md](sync.md),
 
 ## Key Types (`src/diagnostics.rs`)
 
-Shared vocabulary (M003): [`DiagnosticSeverity`](../../src/diagnostics.rs), [`DiagnosticCode`](../../src/diagnostics.rs) (validated `E-`/`W-`/`I-`, `compat.*`, `sync.*`), and [`DiagnosticRepairability`](../../src/diagnostics.rs). Report envelopes (`ValidationReport`, `DoctorReport`, repair `JsonRepairItem`) remain per-surface.
+Shared vocabulary (M003): [`DiagnosticSeverity`](../src/diagnostics.rs), [`DiagnosticCode`](../src/diagnostics.rs) (validated `E-`/`W-`/`I-`, `compat.*`, `sync.*`), and [`DiagnosticRepairability`](../src/diagnostics.rs). Report envelopes (`ValidationReport`, `DoctorReport`, repair `JsonRepairItem`) remain per-surface.
 
 | Type | Location | Shape |
 |------|----------|-------|
@@ -53,14 +53,14 @@ contains `api_key`, `token`, or `secret` (test at `src/diagnostics.rs:496`).
 ## Shared Index Inspection (no generic DSL)
 
 ```rust
-// src/library/model.rs:141
+// src/library/model.rs:178
 pub struct LibraryIndexInspection {
     pub missing_files: Vec<(String, PathBuf)>,
     pub orphan_files: Vec<PathBuf>,
     pub primary: PrimaryState,
 }
 
-// src/library/model.rs:123
+// src/library/model.rs:160
 pub enum PrimaryState {
     Present { name: String },
     FileMissing { name: String, path: PathBuf },
@@ -69,7 +69,7 @@ pub enum PrimaryState {
 }
 ```
 
-`LibraryManager::inspect_library_index()` (`src/library/manager.rs:310`) is the
+`LibraryManager::inspect_library_index()` (`src/library/manager.rs:360`) is the
 single fact source. It is **side-effect-free** — it inspects the index and the
 `libraries/` directory without creating, migrating, or rewriting anything.
 Each consumer maps the *same* view into *its own* semantics:
@@ -377,7 +377,7 @@ Import mirrors it with `PetImportReport::new(source, dest, dry_run, strict)`
 - `src/commands/pet_analysis.rs:109`, `:213`, `:318` — pet field/entry analysis and duplicate detection
 - `src/commands/import_cmd.rs:203` — import report construction
 - `src/status_snapshot.rs:18`, `:123`, `:131`, `:144` — the snapshot feeding both `snp status` and doctor's sync section
-- `src/library/manager.rs:310`, `src/library/model.rs:123`, `:141` — `inspect_library_index` and its view types
+- `src/library/manager.rs:360`, `src/library/model.rs:178`, `:192` — `inspect_library_index` and its view types
 
 ## Invariants
 

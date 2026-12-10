@@ -1,6 +1,6 @@
 [package]
 name = "snip-it"
-version = "1.4.1"
+version = "1.5.0"
 edition = "2024"
 rust-version = "1.94"
 description = "Fast terminal snippet manager with fuzzy search, TUI, variable expansion, and encrypted cross-device sync"
@@ -174,7 +174,7 @@ futures-util = { version = "0.3", default-features = false, features = ["alloc"]
 [dev-dependencies]
 tempfile = "3.10"
 subtle = "2"
-snip-sync = { version = "0.2.0", path = "snip-sync", features = ["test-helpers"] }
+snip-sync = { version = "0.2.1", path = "snip-sync", features = ["test-helpers"] }
 portable-pty = "0.9"
 libc = "0.2"
 crc32fast = "1.4"

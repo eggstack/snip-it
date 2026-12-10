@@ -37,7 +37,7 @@ This document covers **how the suite is built and how to run it**. It does
 
 ## Overview
 
-The workspace holds **55 integration test targets** (`tests/*.rs` in the
+The workspace holds **58 integration test targets** (`tests/*.rs` in the
 `snip-it` crate), **4 shared support modules** (`tests/support/`), plus
 workspace unit tests (`src/**` inline `#[cfg(test)]` modules) and one
 integration target in the `snip-sync` crate
@@ -892,7 +892,7 @@ The `snip-it` crate pulls `snip-sync` in as a dev-dependency with the feature
 already on (`Cargo.toml:166`):
 
 ```toml
-snip-sync = { version = "0.2.0", path = "snip-sync", features = ["test-helpers"] }
+snip-sync = { version = "0.2.1", path = "snip-sync", features = ["test-helpers"] }
 ```
 
 ### Production Seam Proof

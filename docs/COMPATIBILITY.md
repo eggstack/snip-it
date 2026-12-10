@@ -183,7 +183,7 @@ Aliases are removed only with a major version bump and explicit deprecation noti
 ## The `snp data` Mirror
 
 `snp data` is a **mirror group**, not an alias for a single command. It
-re-spells six top-level commands and dispatches to the same handlers, so the
+re-spells seven top-level commands and dispatches to the same handlers, so the
 two spellings must stay behaviorally identical:
 
 | `snp data` subcommand | Top-level equivalent | `snp data` alias |
@@ -194,12 +194,13 @@ two spellings must stay behaviorally identical:
 | `repair` | `snp repair` | — |
 | `status` | `snp status` | `s` |
 | `delete` | `snp delete` | — |
+| `organize` | `snp organize` | — |
 
 Note that `v` is the alias for `snp data validate` and is **unrelated** to the
 top-level `v` alias for `snp version`. The two live in different namespaces.
 
 Both spellings share one Clap schema per command (`ValidateArgs`,
-`BackupArgs`, `RestoreArgs`, `RepairArgs`, `StatusArgs`, `DeleteArgs`), so a
+`BackupArgs`, `RestoreArgs`, `RepairArgs`, `StatusArgs`, `DeleteArgs`, `OrganizeArgs`), so a
 flag added to one is automatically added to the other. Equivalence is checked
 by `tests/cli_surface_compat.rs`.
 
