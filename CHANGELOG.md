@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-10
+
 ### Added
 
 - **`snip-format` — the snippet record as a shared crate.** `Snippet`,
@@ -1467,6 +1469,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sync error propagation to callers
 - Premade sync returns error on failure
 
+[1.5.0]: https://github.com/eggstack/snip-it/releases/tag/v1.5.0
+[1.4.1]: https://github.com/eggstack/snip-it/releases/tag/v1.4.1
 [1.3.9]: https://github.com/eggstack/snip-it/releases/tag/v1.3.9
 [1.3.8]: https://github.com/eggstack/snip-it/releases/tag/v1.3.8
 [1.3.7]: https://github.com/eggstack/snip-it/releases/tag/v1.3.7
