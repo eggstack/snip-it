@@ -184,11 +184,24 @@ Before publishing, validate each crate with the script:
 bash scripts/release-check.sh dry-run snip-format
 bash scripts/release-check.sh dry-run snip-proto
 bash scripts/release-check.sh dry-run snip-sync
-bash scripts/release-check.sh dry-run snip-it
 ```
 
 The dry-run mode requires a clean working tree and runs
 `cargo publish --dry-run --locked`.
+
+`snip-it` is validated last, **after** the crates it depends on have been
+published and indexed on crates.io:
+
+```bash
+bash scripts/release-check.sh dry-run snip-it
+```
+
+`snip-it`'s manifest names every workspace crate, `snip-sync` included as a
+dev-dependency, and `cargo publish` resolves those requirements against the
+crates.io index rather than the local path. A dry-run of `snip-it` therefore
+fails with "failed to select a version for the requirement
+`snip-sync = ...`" and lists only the versions already published. Publish
+`snip-sync` first, wait for crates.io to index it, then dry-run `snip-it`.
 
 ## Release tag validation
 
