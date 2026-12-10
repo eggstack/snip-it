@@ -14,7 +14,7 @@
 | Path | Entry point | Understands `"all"`? | Used by |
 |------|-------------|----------------------|----------|
 | Selector path | `selector::LibraryScope::from_filter_arg` / `from_owned_arg` (`src/selector.rs:65-76`) | **Yes** → `LibraryScope::AllLibraries` | `snp get` (via `exact_selector`), exact-mode `run`/`clip`/`edit`, MCP `snippet_get` |
-| Read-only path | `library::readonly_library_sources` (`src/library/manager.rs:911`) → `LibraryManager::resolve_readonly_sources` (`src/library/manager.rs:295-336`) | **Yes** — resolves to every configured library | `snp list` (via `commands::load_readonly_snippets`), MCP `snippets_list` / `snippets_search` |
+| Read-only path | `library::readonly_library_sources` (`src/library/manager.rs:932`) → `LibraryManager::resolve_readonly_sources` (`src/library/manager.rs:295-336`) | **Yes** — resolves to every configured library | `snp list` (via `commands::load_readonly_snippets`), MCP `snippets_list` / `snippets_search` |
 | Single-library path | `commands::get_library_path` (`src/commands/mod.rs:92-118`) | **No** — `get_library_by_filename("all")` returns `library_not_found` | `snp new`, `snp edit`, `snp sync`, and the interactive selector (`snp search`, `snp select`) |
 
 There are **two independent** definitions of the keyword, and they agree:
@@ -22,7 +22,7 @@ There are **two independent** definitions of the keyword, and they agree:
 - The selector path matches the literal `"all"` in
   `LibraryScope::from_filter_arg` (`src/selector.rs:65-71`).
 - The read-only path matches the literal `"all"` on its own, in
-  `LibraryManager::resolve_readonly_sources` (`src/library/manager.rs:325`);
+  `LibraryManager::resolve_readonly_sources` (`src/library/manager.rs:299`);
   it does **not** consume `LibraryScope::from_filter_arg`.
 
 Both are unit-tested (`src/selector.rs:1116-1131`, `src/library/tests.rs:495`).

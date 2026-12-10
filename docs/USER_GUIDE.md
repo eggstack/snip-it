@@ -889,7 +889,7 @@ snp completions zsh  > ~/.local/share/zsh/site-functions/_snp
 snp completions fish > ~/.config/fish/completions/snp.fish
 ```
 
-The accepted shells are `bash`, `elvish`, `fish`, `powershell`, and `zsh`.
+`snp completions` accepts `bash`, `elvish`, `fish`, `powershell`, and `zsh`. `snp shell init` supports only `bash`, `zsh`, and `fish`.
 
 ### Keeping snp current
 

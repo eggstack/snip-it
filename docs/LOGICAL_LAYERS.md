@@ -146,7 +146,7 @@ Everything that touches the terminal, spawns processes, or orchestrates user wor
 |--------|---------------|
 | `src/main.rs` | CLI entry point, clap dispatch, `command_behavior()` policy table |
 | `src/lib.rs` | Library crate exports (stable public surface) |
-| `src/commands/` | 27 modules: `mod`, `new`, `list`, `run`, `clip`, `select`, `search`, `edit`, `get`, `delete`, `sync`, `register`, `library`, `premade`, `import`, `doctor`, `doctor_report`, `cron`, `shell`, `keybindings`, `status`, `validate`, `backup`, `backup_archive`, `restore`, `repair`, `pet_analysis` |
+| `src/commands/` | 28 modules: `mod`, `new`, `list`, `run`, `clip`, `select`, `search`, `edit`, `get`, `delete`, `organize`, `sync`, `register`, `library`, `premade`, `import`, `doctor`, `doctor_report`, `cron`, `shell`, `keybindings`, `status`, `validate`, `backup`, `backup_archive`, `restore`, `repair`, `pet_analysis` |
 | `src/clipboard.rs` | Cross-platform clipboard access (arboard/clipboard-win) |
 | `src/logging.rs` | Structured logging with file rotation, audit log |
 | `src/update.rs` | Self-update via lean in-process `eggfetch-core` |

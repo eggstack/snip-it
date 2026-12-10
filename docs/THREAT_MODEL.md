@@ -389,19 +389,19 @@ Users who require protection against local attackers should use full-disk encryp
 
 | Threat | Primary Module(s) | Test Coverage | Residual Risk |
 |--------|-------------------|---------------|---------------|
-| T1: Malicious Pet/TOML/Import | `import_cmd.rs`, `library.rs`, `toml_helpers.rs` | `local_contracts` | Low |
+| T1: Malicious Pet/TOML/Import | `import_cmd.rs`, `library/`, `utils/toml_helpers.rs` | `local_contracts` | Low |
 | T2: Malicious Backup Archive | `backup_cmd.rs`, `restore_cmd.rs` | `recovery_integration`, unit tests | Low |
 | T3: Compromised Sync Server | `sync.rs`, `sync_commands.rs`, `encryption.rs` | `sync_integration`, `sync_contracts` | Medium |
-| T4: Network Attacker (TLS) | `sync.rs`, `config.rs` | `sync_integration` | Very Low |
-| T5: Same-Account Local Process | `atomic.rs`, `lock.rs`, `status.rs`, `config.rs` | Lock/status unit tests | **Medium** |
+| T4: Network Attacker (TLS) | `sync.rs`, `config/` | `sync_integration` | Very Low |
+| T5: Same-Account Local Process | `atomic.rs`, `auto_sync/lock.rs`, `auto_sync/status.rs`, `config/` | Lock/status unit tests | **Medium** |
 | T6: Malicious Editor/Shell Config | `edit_cmd.rs`, `new_cmd.rs`, `ui/mod.rs` | Editor resolution tests | Low |
 | T7: Symlink/FIFO/Device Substitution | `atomic.rs` | `validate_target()` tests | Low |
-| T8: PID Reuse / Stale Locks | `lock.rs`, `execution_lock.rs` | Lock nonce tests | Very Low |
+| T8: PID Reuse / Stale Locks | `auto_sync/lock.rs`, `auto_sync/execution_lock.rs` | Lock nonce tests | Very Low |
 | T9: Interrupted Writes / Crashes | `atomic.rs`, `transaction.rs` | Atomic write tests, transaction tests | Low |
 | T10: Oversized/Decompression Input | `import_cmd.rs`, `sync.rs`, `encryption.rs` | Size limit tests | Low |
 | T11: Compromised Package Distribution | `update.rs` | Install-method detection, release-asset contract, checksum tests | Low–Medium |
 | T12: Accidental Unsafe Execution | `run_cmd.rs`, `get_cmd.rs`, `clip_cmd.rs` | CLI integration tests | **Medium** |
-| T13: Dependency/Supply-Chain | `Cargo.toml`, CI config | `cargo deny check` (local gate, `deny.toml` — not a CI step) | Low |
+| T13: Dependency/Supply-Chain | `Cargo.toml`, CI config | `scripts/check-advisories.sh` (`cargo audit` + `cargo deny check`), enforced by the blocking `advisory-gate` CI job | Low |
 | T14: Test Seam Activation | `test_failpoints.rs`, `test_events.rs`, `schedule.rs` | `test-production-seams.sh`, compile-time cfg gates | Very Low |
 
 ---

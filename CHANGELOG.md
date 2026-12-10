@@ -31,6 +31,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Polished onboarding, command, and Pet migration guides; corrected installer and server setup examples and removed stale compatibility roadmap details.
 - Synchronized the Security Assurance index and M002 closure with PR #71's real advisory failure and corrected green CI evidence; kept M002 conditionally closed pending the controlled suppression-removal run and Dependabot verification.
+- **The README is now a landing page, and the docs are back in sync with the
+  tree.** The library, shell-integration, and configuration detail moved out
+  of the README into `docs/USER_GUIDE.md`; the README keeps the quick start,
+  the scripting surface, and a pointer to the classified document index.
+  Stale counts, the `snp data` mirror list, command-module lists, split module
+  paths, and `path:line` citations in `AGENTS.md` and `docs/` were corrected
+  against the current tree, three broken links were repaired, and the
+  `cargo deny` gate is now described as the blocking CI step it actually is.
 
 ### Changed
 
