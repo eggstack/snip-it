@@ -34,6 +34,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The root package's `windows-sys` now matches `snip-sync` on 0.101.** The
+  root crate's Windows dependency moves from `0.61` to `0.101`, the version
+  `snip-sync` already requires, so both crates share one `windows-sys`
+  release instead of two. The four required features
+  (`Win32_System_Threading`, `Win32_System_IO`, `Win32_Foundation`,
+  `Win32_Storage_FileSystem`) are unchanged, and the Windows call sites in
+  `src/process_file_lock.rs`, `src/record_lock.rs`, `src/update.rs`,
+  `src/config/toml_cache.rs`, and `src/utils/process.rs` compile unchanged.
+  `windows-sys` 0.61 stays in the lockfile because `tokio` 1.54 requires it.
+
 - **Updater dependency refresh.** `snp update` now pins `eggfetch-core 0.4.0` on the
   same lean HTTP/1, redirects, Rustls, and native-roots feature profile.
 - **Shared diagnostic vocabulary and library scan (behavior-preserving).**
