@@ -74,7 +74,7 @@ rejects the scope with an explicit error naming the supported alternatives.
 There is no `--all-libraries` flag anywhere in the CLI.
 
 `all` is a reserved library name. `validate_library_name`
-(`src/library/model.rs:250-296`, `src/library/model.rs:289-294`) rejects
+(`src/library/model.rs:245-291`, `src/library/model.rs:284-289`) rejects
 `snp library create all`, so the keyword can never be ambiguous between "the
 library named all" and "every library". The check is on the exact lowercase
 string `all`.
@@ -181,7 +181,7 @@ output even when `--library all` concatenates several libraries.
 - Name **creation** is validated, not normalized: `validate_library_name`
   rejects empty names, names over 50 characters, path separators, a `.toml`
   suffix, and the reserved `all`
-  (`src/library/model.rs:250-296`).
+  (`src/library/model.rs:245-291`).
 - The `library_id` used in sync status and server operations is the
   **server-side** library ID, not the filename stem; it is empty until the
   library is linked to a sync server.

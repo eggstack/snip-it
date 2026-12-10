@@ -422,7 +422,7 @@ Logs: /Users/user/.local/share/snp/logs
 - `Last attempt:` renders `last_failure_class` and `last_attempt_at_unix_ms`.
 - `Next retry:` renders `next_attempt_at_unix_ms` when it is in the future.
 - `Action:` is the operator-facing next step from `format_action`
-  (`src/commands/status_cmd.rs:117-136`): `run \`snp sync retry\` to retry now`
+  (`src/commands/status_cmd.rs:111-127`): `run \`snp sync retry\` to retry now`
   for an attention state, `retry eligible at <local time>` inside a backoff
   window, and `run \`snp sync repair\` to diagnose` for a
   corrupt/inaccessible state. Every other top-level state has no action line.

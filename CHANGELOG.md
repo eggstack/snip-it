@@ -41,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   paths, and `path:line` citations in `AGENTS.md` and `docs/` were corrected
   against the current tree, three broken links were repaired, and the
   `cargo deny` gate is now described as the blocking CI step it actually is.
+  `SECURITY.md`'s supported-versions table now names the 1.5.x line, with
+  1.4.x taking security fixes and everything older unsupported.
 
 ### Changed
 
