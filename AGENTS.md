@@ -3,7 +3,7 @@
 ## Verify (authoritative)
 
 ```bash
-bash scripts/check.sh   # same as Linux CI: installers.sh, fmt, clippy, lib + focused integration
+bash scripts/check.sh   # same as Linux CI: locked metadata, installers.sh, fmt, clippy, lib + bin unit + focused integration
 bash scripts/release-check.sh verify   # manual pre-release, requires clean tree
 bash scripts/release-check.sh dry-run snip-it   # per-crate publish dry-run (snip-proto|snip-sync|snip-it)
 bash scripts/ci/test-production-seams.sh   # test-only env vars inactive in prod builds
@@ -18,6 +18,7 @@ cargo test --workspace --all-features -- --test-threads=1   # full suite, serial
 cargo test -p snip-sync --features test-helpers
 ```
 
+- `check.sh` starts with `cargo metadata --locked`, so a manifest change that was not committed together with a regenerated `Cargo.lock` fails immediately instead of being silently re-resolved by a later cargo step. It also runs the `snp` binary target's own unit tests (`cargo test --bin snp --features test-support`), which `cargo test --workspace --lib` does not reach.
 - `check.sh` passes `--features test-support` to all focused targets. Only `repair_transactions`, `process_lock_concurrency`, `local_data_lock_barriers`, `identity_contract`, `library_manager_contracts`, `restore_manifest_gate` (plus the `process_lock_helper` bin) gate compilation on it (`required-features` in `Cargo.toml`); `identity_contract` needs the `test-support`-only `ScopedConfigDir` export, or `save_library` resolves the mutation gate and the local-data lock against the developer's real `~/.config/snp/`. Those targets are **never linted by `check.sh`** (it does not pass `--all-features`) — lint them locally with `--all-features` before landing changes.
 - Integration/PTY/lock/barrier tests are serial: always `--test-threads=1` for `pty_integration` (real pty pairs), `*_concurrency`, `sync_multibatch`, `*_barriers`, `repair_transactions`. Deep crash/restore/manifest suites run only in `release-check.sh verify`, not CI — and `cleanup_crash_failpoints` / `restore_crash_failpoints` are invoked by **no script at all**; run them by hand before merging a restore or cleanup change.
 - **Never run `cargo build`/`cargo test`/`cargo clippy` while a test run is in flight.** The integration tests execute `target/debug/snp` (`env!("CARGO_BIN_EXE_snp")`); a rebuild replaces that binary mid-run and produces false failures — most visibly the `test-support`-gated crash suites, whose failpoint seam silently disappears when the binary is rebuilt with default features.
