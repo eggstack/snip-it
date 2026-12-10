@@ -1143,6 +1143,19 @@ mod tests {
                     while !shutdown_loop.load(Ordering::Relaxed) {
                         match listener.accept() {
                             Ok((stream, _)) => {
+                                // The accepted socket must be blocking.
+                                // `listener` is non-blocking so the accept loop
+                                // can poll the shutdown flag, and on BSD-derived
+                                // platforms (macOS) an accepted socket inherits
+                                // `O_NONBLOCK` from the listener. A non-blocking
+                                // socket makes `write_all` fail with
+                                // `WouldBlock` once the send buffer is full, so
+                                // any body larger than the socket buffer was
+                                // silently truncated and the client saw a
+                                // broken connection instead of the response.
+                                stream
+                                    .set_nonblocking(false)
+                                    .expect("blocking fixture socket");
                                 handle_connection(stream, &handler, &counts_loop, &chunks_loop);
                             }
                             Err(_) => thread::sleep(Duration::from_millis(5)),
