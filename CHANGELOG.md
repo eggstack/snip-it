@@ -43,6 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `cargo deny` gate is now described as the blocking CI step it actually is.
   `SECURITY.md`'s supported-versions table now names the 1.5.x line, with
   1.4.x taking security fixes and everything older unsupported.
+  `RELEASING.md` now records that `snip-it`'s publish dry-run must follow
+  the crates it depends on being live on crates.io, which is the order every
+  release has needed since the workspace crates were split apart.
 
 ### Changed
 
