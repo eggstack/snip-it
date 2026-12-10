@@ -57,15 +57,33 @@ jobs:
           components: rustfmt, clippy
       - name: Install Linux DBus dev libraries
         if: runner.os == 'Linux'
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4 5; do
             echo "apt-get update attempt $attempt..."
-            sudo apt-get update -q && break
-            echo "apt-get update failed (attempt $attempt), retrying in 10s..."
-            sleep 10
+            if ! sudo apt-get update -q; then
+              echo "apt-get update failed (attempt $attempt), retrying in 15s..." >&2
+              sleep 15
+              continue
+            fi
+            # A mirror can answer "apt-get update" successfully while serving
+            # none of the Ubuntu packages. Check that libdbus-1-dev is really
+            # installable before treating the update as a success.
+            candidate="$( { apt-cache policy libdbus-1-dev 2>/dev/null || true; } | awk '/Candidate:/ {print $2; exit}')"
+            if [[ -z "$candidate" || "$candidate" == "(none)" ]]; then
+              echo "libdbus-1-dev has no installation candidate after apt-get update (attempt $attempt)" >&2
+              sleep 15
+              continue
+            fi
+            if sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config; then
+              echo "libdbus-1-dev and pkg-config installed"
+              exit 0
+            fi
+            echo "apt-get install failed (attempt $attempt), retrying in 15s..." >&2
+            sleep 15
           done
-          sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+          echo "Failed to install libdbus-1-dev and pkg-config after 5 attempts" >&2
+          exit 1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Linux checks
         run: bash scripts/check.sh

@@ -67,6 +67,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `manifest.toml` through the same writer as `snp backup`, so the repair backup
   directory is a valid `snp restore` input.
 
+### Fixed
+
+- **CI now fails on a stale lockfile instead of silently re-resolving it.**
+  `scripts/check.sh` starts with `cargo metadata --locked`, so a manifest change
+  that was not committed together with a regenerated `Cargo.lock` is caught
+  immediately, instead of being re-resolved by a later cargo step.
+- **The `snp` binary target's unit tests now run in CI.** `cargo test
+  --workspace --lib` only reaches library targets. `scripts/check.sh` now also
+  runs `cargo test --bin snp --features test-support`, which covers the updater
+  transport tests that live in the binary target.
+- **The Linux DBus install retries when the package is not locatable.**
+  `apt-get update` can succeed while the configured mirror serves none of the
+  Ubuntu packages, which left `libdbus-1-dev` uninstallable with no retry. The
+  step now checks that the package really has an installation candidate and
+  retries the update-and-install as a unit.
+- **The sync-lifetime server startup budget is no longer 10 seconds.** A
+  loaded CI runner needs longer to spawn `snip-sync serve` and complete its
+  first health check, so the deadline is now 60 seconds.
+
 ### Security
 
 - **Patched transitive dependencies that the advisory gate flagged.** The

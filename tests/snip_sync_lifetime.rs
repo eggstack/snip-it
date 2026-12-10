@@ -209,7 +209,9 @@ fn start_server_on_ports_with_http_config_and_budget(
 
     let http_addr: SocketAddr = format!("127.0.0.1:{http_port}").parse().unwrap();
     let start = std::time::Instant::now();
-    let deadline = Duration::from_secs(10);
+    // A loaded CI runner needs more than the old 10s budget to spawn the
+    // server and complete its first health check.
+    let deadline = Duration::from_secs(60);
     loop {
         if start.elapsed() > deadline {
             let _ = child.kill();

@@ -2,15 +2,22 @@
 # scripts/check.sh — focused developer verification before pushing.
 #
 # This is the authoritative check list used by both local developers
-# and Linux CI. It runs fmt, clippy, unit tests, and a focused set of
-# fast integration tests. Deep crash, restore, manifest, and protocol
-# suites belong in scripts/release-check.sh.
+# and Linux CI. It runs the lockfile check, fmt, clippy, unit tests, and a
+# focused set of fast integration tests. Deep crash, restore, manifest, and
+# protocol suites belong in scripts/release-check.sh.
+#
+# The lockfile check runs first: `cargo metadata --locked` fails when a
+# manifest changed without a regenerated Cargo.lock, instead of letting a later
+# cargo step silently re-resolve and rewrite it.
 #
 # Clippy compiles the workspace, so no standalone `cargo build` is needed.
 # Clippy uses default production features; test-only code is linted through
 # targets that explicitly enable test-support or test-helpers.
 # Unit tests are parallel-safe (each uses an isolated TempDir).
 set -euo pipefail
+
+echo "=== Lockfile matches the manifests ==="
+cargo metadata --locked --format-version 1 >/dev/null
 
 echo "=== Installer contract ==="
 bash scripts/tests/installers.sh
@@ -23,6 +30,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 echo "=== Unit tests ==="
 cargo test --workspace --lib
+cargo test --bin snp --features test-support
 
 echo "=== Platform smoke ==="
 cargo test --test platform_smoke --features test-support
