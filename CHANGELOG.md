@@ -54,6 +54,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `manifest.toml` through the same writer as `snp backup`, so the repair backup
   directory is a valid `snp restore` input.
 
+### Security
+
+- **Patched transitive dependencies that the advisory gate flagged.** The
+  lockfile moves `url` 2.5.8 -> 2.5.9 (`RUSTSEC-2026-0592`, a stack overflow in
+  `Url::origin()` on nested `blob:` URLs) and `serde_json` 1.0.154 -> 1.0.157
+  (`RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`, `RUSTSEC-2026-0659`). Both are
+  patch-level upgrades within the existing `^2` and `^1.0` requirements, so no
+  direct dependency and no published-crate requirement changes. `url` 2.5.9
+  follows the URL Standard for `origin()` and never recurses; the updater's
+  redirect policy compares HTTP(S) origins, which is unaffected.
+  `serde`/`serde_core`/`serde_derive` 1.0.229 -> 1.0.230 and
+  `pin-project-lite` 0.2.17 -> 0.2.19 clear yanked-crate warnings; the latter
+  is required by `eggfetch-core`, the updater's HTTP transport. `form_urlencoded`
+  1.2.2 -> 1.2.3 is `url` 2.5.9's own requirement. Per
+  [ADR-0003](plans/adrs/ADR-0003-advisory-remediation-and-suppression-policy.md),
+  these are upgraded rather than suppressed: no advisory ID was added to
+  `deny.toml`, `.cargo/audit.toml`, or `SECURITY.md`.
+
 ## [1.4.1] - 2026-10-25
 
 ### Added
