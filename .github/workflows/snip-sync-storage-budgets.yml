@@ -1,0 +1,23 @@
+name: Snip-sync account row budgets
+on:
+  push:
+    branches: [work/snip-sync-storage-budgets]
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+        with:
+          toolchain: "1.98.1"
+      - run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+      - name: Verify quota behavior and database regressions
+        run: |
+          set -o pipefail
+          cargo test --locked -p snip-sync --lib db::tests:: | tee "$RUNNER_TEMP/db-tests.log"
+          grep -F 'db::tests::account_row_limits_count_default_libraries_and_tombstones ... ok' "$RUNNER_TEMP/db-tests.log"
