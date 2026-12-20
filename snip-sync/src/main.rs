@@ -5,6 +5,7 @@ use snip_sync::cli::{Cli, Command, StartupCommand};
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::time::Duration;
 
+mod provision;
 mod update;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -19,6 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(Command::Cert { force, out_dir }) => {
             snip_sync::cert::generate_dev_certs(force, out_dir)?
         }
+        Some(Command::ProvisionAccount { output }) => provision::run(&output)?,
         Some(Command::Edit) => cmd_edit()?,
         Some(Command::Stop { force }) => cmd_stop(force)?,
         Some(Command::Restart { force }) => cmd_restart(force)?,
