@@ -47,7 +47,8 @@ impl DbError {
 }
 
 /// Optional cumulative row limits per account, not a database byte or disk limit.
-/// The default library and snippet tombstones count toward their respective limits.
+/// The default library, soft-deleted libraries, and snippet tombstones count.
+/// Soft deletion deliberately does not free quota: it retains rows for sync.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AccountRowLimits {
     pub libraries: Option<NonZeroU32>,
@@ -2231,10 +2232,20 @@ mod tests {
             .await
             .unwrap();
         db.delete_library(&account, &extra).await.unwrap();
-        db.upsert_snippet(&next, &account, &default_library)
-            .await
-            .unwrap();
-        db.create_library(&account, "replacement").await.unwrap();
+        // Library deletion is a soft delete. Both the library and its
+        // snippet tombstone still consume storage and must still count.
+        assert!(
+            db.upsert_snippet(&next, &account, &default_library)
+                .await
+                .unwrap_err()
+                .is_account_row_limit()
+        );
+        assert!(
+            db.create_library(&account, "replacement")
+                .await
+                .unwrap_err()
+                .is_account_row_limit()
+        );
     }
 
     async fn snippet_sequences(db: &Database, library_id: &str) -> Vec<(String, i64)> {
