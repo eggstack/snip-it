@@ -6,6 +6,7 @@ use base64::Engine;
 use sha2::{Digest, Sha256};
 use sqlx::AssertSqlSafe;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::Duration;
@@ -29,6 +30,28 @@ pub enum DbError {
     Validation(String),
     #[error("Internal error: {0}")]
     Internal(String),
+}
+
+const ACCOUNT_LIBRARY_LIMIT: &str = "Account library limit reached";
+const ACCOUNT_SNIPPET_LIMIT: &str = "Account snippet row limit reached";
+
+impl DbError {
+    pub fn is_account_row_limit(&self) -> bool {
+        match self {
+            Self::Validation(message) => {
+                message == ACCOUNT_LIBRARY_LIMIT || message == ACCOUNT_SNIPPET_LIMIT
+            }
+            _ => false,
+        }
+    }
+}
+
+/// Optional cumulative row limits per account, not a database byte or disk limit.
+/// The default library and snippet tombstones count toward their respective limits.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AccountRowLimits {
+    pub libraries: Option<NonZeroU32>,
+    pub snippets: Option<NonZeroU32>,
 }
 
 pub type DbResult<T> = Result<T, DbError>;
@@ -117,6 +140,7 @@ impl DeltaCursor {
 #[derive(Clone)]
 pub struct Database {
     pool: SqlitePool,
+    account_row_limits: AccountRowLimits,
 }
 
 fn hash_api_key(api_key: &str) -> DbResult<String> {
@@ -567,13 +591,22 @@ impl Database {
         // counter table exists. The migration runs inside `connect` so the
         // server never serves a database whose sequence cursor is half
         // installed.
-        let db = Self { pool };
+        let db = Self {
+            pool,
+            account_row_limits: AccountRowLimits::default(),
+        };
         db.migrate_snippet_sequence().await?;
 
         // Runs after the schema writes so SQLite has created `-wal`/`-shm`.
         restrict_database_files(&filename);
 
         Ok(db)
+    }
+
+    /// Configure once before sharing this handle with serving tasks.
+    pub fn with_account_row_limits(mut self, limits: AccountRowLimits) -> Self {
+        self.account_row_limits = limits;
+        self
     }
 
     pub async fn ping(&self) -> DbResult<()> {
@@ -663,23 +696,55 @@ impl Database {
         let lib_id = Uuid::new_v4().to_string();
         let now = OffsetDateTime::now_utc().unix_timestamp();
 
-        let result = sqlx::query(
-            "INSERT OR IGNORE INTO libraries (id, user_id, name, created_at) VALUES (?, ?, ?, ?)",
-        )
-        .bind(&lib_id)
-        .bind(user_id)
-        .bind(name)
-        .bind(now)
-        .execute(&self.pool)
-        .await?;
+        let mut tx = self.pool.begin().await?;
+        // The insert is the first statement in the transaction. SQLite
+        // serializes writers before evaluating the admission predicate.
+        let result = if let Some(limit) = self.account_row_limits.libraries {
+            sqlx::query(
+                "INSERT OR IGNORE INTO libraries (id, user_id, name, created_at)
+                 SELECT ?, ?, ?, ?
+                 WHERE (SELECT COUNT(*) FROM libraries WHERE user_id = ?) < ?",
+            )
+            .bind(&lib_id)
+            .bind(user_id)
+            .bind(name)
+            .bind(now)
+            .bind(user_id)
+            .bind(i64::from(limit.get()))
+            .execute(&mut *tx)
+            .await?
+        } else {
+            sqlx::query(
+                "INSERT OR IGNORE INTO libraries (id, user_id, name, created_at) VALUES (?, ?, ?, ?)",
+            )
+            .bind(&lib_id)
+            .bind(user_id)
+            .bind(name)
+            .bind(now)
+            .execute(&mut *tx)
+            .await?
+        };
 
         if result.rows_affected() == 0 {
+            if self.account_row_limits.libraries.is_some() {
+                let duplicate: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM libraries WHERE user_id = ? AND name = ?)",
+                )
+                .bind(user_id)
+                .bind(name)
+                .fetch_one(&mut *tx)
+                .await?;
+                if !duplicate {
+                    return Err(DbError::Validation(ACCOUNT_LIBRARY_LIMIT.to_owned()));
+                }
+            }
             return Err(DbError::Conflict(format!(
                 "Library '{}' already exists",
                 name
             )));
         }
 
+        tx.commit().await?;
         Ok(lib_id)
     }
 
@@ -910,6 +975,26 @@ impl Database {
         // the same counter. The bump shares the transaction with the row
         // write, so a failed write consumes no sequence value.
         let sequence = bump_library_sequence(tx, library_id).await?;
+
+        if let Some(limit) = self.account_row_limits.snippets {
+            // The sequence write above holds SQLite's write lock. Check
+            // only new IDs; existing rows (including tombstones) may update
+            // at capacity, and the existing foreign-scope rule is unchanged.
+            let existing: bool =
+                sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM snippets WHERE id = ?)")
+                    .bind(&snippet.id)
+                    .fetch_one(&mut **tx)
+                    .await?;
+            if !existing {
+                let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM snippets WHERE user_id = ?")
+                    .bind(user_id)
+                    .fetch_one(&mut **tx)
+                    .await?;
+                if count >= i64::from(limit.get()) {
+                    return Err(DbError::Validation(ACCOUNT_SNIPPET_LIMIT.to_owned()));
+                }
+            }
+        }
 
         // The timestamp delta cursor is the library's `visible_at` watermark,
         // not the client-chosen `updated_at`: a row stored *below* the
@@ -2094,6 +2179,62 @@ mod tests {
             deleted: false,
             encrypted: false,
         }
+    }
+
+    #[tokio::test]
+    async fn account_row_limits_count_default_libraries_and_tombstones() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("quotas.db");
+        let db = Database::connect(path.to_str().unwrap(), 5)
+            .await
+            .unwrap()
+            .with_account_row_limits(AccountRowLimits {
+                libraries: NonZeroU32::new(2),
+                snippets: NonZeroU32::new(1),
+            });
+        let account = db.create_user("quota-account-one").await.unwrap();
+        let other = db.create_user("quota-account-two").await.unwrap();
+        let default_library = db.get_default_library(&account).await.unwrap();
+        let other_default = db.get_default_library(&other).await.unwrap();
+        let (first, second) = tokio::join!(
+            db.create_library(&account, "first"),
+            db.create_library(&account, "second")
+        );
+        let extra = match (first, second) {
+            (Ok(id), Err(err)) | (Err(err), Ok(id)) => {
+                assert!(err.is_account_row_limit());
+                id
+            }
+            results => panic!("expected one library creation: {results:?}"),
+        };
+
+        let row = sequence_snippet("quota-row", 10);
+        db.upsert_snippet(&row, &account, &extra).await.unwrap();
+        let mut tombstone = row;
+        tombstone.updated_at = 11;
+        tombstone.deleted = true;
+        db.upsert_snippet(&tombstone, &account, &extra).await.unwrap();
+
+        let next = sequence_snippet("quota-next", 12);
+        let error = db
+            .upsert_snippet(&next, &account, &default_library)
+            .await
+            .unwrap_err();
+        assert!(error.is_account_row_limit());
+        assert_eq!(
+            db.get_latest_sequence(&account, &default_library)
+                .await
+                .unwrap(),
+            0
+        );
+        db.upsert_snippet(&sequence_snippet("quota-other", 12), &other, &other_default)
+            .await
+            .unwrap();
+        db.delete_library(&account, &extra).await.unwrap();
+        db.upsert_snippet(&next, &account, &default_library)
+            .await
+            .unwrap();
+        db.create_library(&account, "replacement").await.unwrap();
     }
 
     async fn snippet_sequences(db: &Database, library_id: &str) -> Vec<(String, i64)> {
