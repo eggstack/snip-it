@@ -1,0 +1,19 @@
+name: Snip Sync operator enrollment
+on:
+  push:
+    branches: [work/snip-sync-operator-enrollment]
+permissions:
+  contents: read
+jobs:
+  operator-enrollment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+        with:
+          toolchain: stable
+      - run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+      - run: cargo test --locked -p snip-sync --test operator_enrollment
