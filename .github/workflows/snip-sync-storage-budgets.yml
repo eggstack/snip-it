@@ -1,7 +1,7 @@
 name: Snip-sync account row budgets
 on:
   push:
-    branches: [work/snip-sync-storage-budgets]
+    branches: [work/snip-sync-production-readiness]
 permissions:
   contents: read
 jobs:
