@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 const KEYCHAIN_SERVICE: &str = "snp-sync";
 pub(crate) const KEYCHAIN_MARKER: &str = "@keychain";
 const KEYCHAIN_DEFAULT_USER: &str = "api-key";
+const KEYCHAIN_POINTER_PREFIX: &str = "@keychain:";
 const JOIN_SLOT_PREFIX: &str = "@keychain:join-";
 
 pub const DEFAULT_SERVER_URL: &str = "http://localhost:50051";
@@ -279,7 +280,7 @@ fn deserialize_api_key<'de, D: serde::Deserializer<'de>>(
         if !valid_join_marker(&raw) {
             return Err(serde::de::Error::custom("invalid join credential pointer"));
         }
-        return keychain_retrieve(&raw[10..])
+        return keychain_retrieve(&raw[KEYCHAIN_POINTER_PREFIX.len()..])
             .map_err(|_| serde::de::Error::custom("joined account credential is unavailable"));
     }
     if raw == KEYCHAIN_MARKER {
@@ -369,15 +370,17 @@ pub(crate) fn commit_joined_account(settings: &SyncSettings) -> SnipResult<()> {
         _ => return Err(SnipError::runtime_error("Join requires a fresh sync profile", None)),
     }
     let marker = format!("{JOIN_SLOT_PREFIX}{}", uuid::Uuid::new_v4());
-    let user = &marker[10..];
+    let user = &marker[KEYCHAIN_POINTER_PREFIX.len()..];
     let mut pointer = settings.clone();
     pointer.api_key = marker.clone();
     keychain_store(&settings.api_key, user)?;
     if let Err(err) = write_sync_settings_locked(&path, pointer) {
         // A filesystem error after rename can make commit status uncertain.
         // Preserve a slot if the live configuration already points to it.
-        if existing_join_marker(&path).as_deref() != Some(marker.as_str())
-            && let Ok(entry) = keyring::Entry::new(KEYCHAIN_SERVICE, user)
+        if matches!(
+            std::fs::symlink_metadata(&path),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound
+        ) && let Ok(entry) = keyring::Entry::new(KEYCHAIN_SERVICE, user)
         {
             let _ = entry.delete_credential();
         }
@@ -536,7 +539,7 @@ pub fn save_sync_settings(settings: &SyncSettings) -> SnipResult<()> {
     let path = get_sync_config_path();
     let mut settings = settings.clone();
     if let Some(marker) = existing_join_marker(&path) {
-        if keychain_retrieve(&marker[10..])? != settings.api_key {
+        if keychain_retrieve(&marker[KEYCHAIN_POINTER_PREFIX.len()..])? != settings.api_key {
             return Err(SnipError::runtime_error(
                 "Cannot replace credentials for a joined profile",
                 None,
