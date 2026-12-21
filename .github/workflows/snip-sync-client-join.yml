@@ -18,3 +18,30 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
       - run: cargo check --locked --workspace --all-targets
       - run: cargo test --locked -p snip-sync --test operator_enrollment
+  native-keychain:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+        with:
+          toolchain: stable
+      - run: brew install protobuf
+      - run: |
+          cargo build --locked -p snip-it --bin snp
+          cargo build --locked -p snip-sync --bin snip-sync
+      - name: Verify stock client with a disposable keychain
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/snp-join.keychain-db"
+          password="$(openssl rand -hex 24)"
+          trap 'security delete-keychain "$keychain" >/dev/null 2>&1 || true' EXIT
+          security create-keychain -p "$password" "$keychain"
+          security list-keychains -d user -s "$keychain"
+          security default-keychain -d user -s "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          export SNIP_SYNC_BIN="$PWD/target/debug/snip-sync"
+          export SNP_BIN="$PWD/target/debug/snp"
+          python3 scripts/qualify-client-join.py
