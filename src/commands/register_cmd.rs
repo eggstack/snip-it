@@ -159,6 +159,7 @@ mod tests {
     }
 }
 
+#[allow(clippy::field_reassign_with_default)] // SyncSettings implements Drop.
 pub fn join(server: String, runtime: &tokio::runtime::Runtime) -> SnipResult<()> {
     use crate::error::SnipError;
     use std::io::{IsTerminal, Read};
@@ -185,16 +186,17 @@ pub fn join(server: String, runtime: &tokio::runtime::Runtime) -> SnipResult<()>
     let key = uuid::Uuid::parse_str(input.trim())
         .map_err(|_| SnipError::runtime_error("Invalid operator-issued credential", None))?;
     if input.len() == 128 {
-        return Err(SnipError::runtime_error("Invalid operator-issued credential", None));
+        return Err(SnipError::runtime_error(
+            "Invalid operator-issued credential",
+            None,
+        ));
     }
-    let settings = SyncSettings {
-        enabled: true,
-        server_url: server,
-        api_key: key.to_string(),
-        device_id: uuid::Uuid::new_v4().to_string(),
-        credential_revision: 1,
-        ..SyncSettings::default()
-    };
+    let mut settings = SyncSettings::default();
+    settings.enabled = true;
+    settings.server_url = server;
+    settings.api_key = key.to_string();
+    settings.device_id = uuid::Uuid::new_v4().to_string();
+    settings.credential_revision = 1;
     runtime
         .block_on(async {
             tokio::time::timeout(std::time::Duration::from_secs(15), async {
@@ -223,7 +225,9 @@ fn join_transport_allowed(server: &str) -> bool {
                 .ok()
         })
         .is_some_and(|ip| ip.is_loopback());
-    endpoint.authority().is_some_and(|a| !a.as_str().contains('@'))
+    endpoint
+        .authority()
+        .is_some_and(|a| !a.as_str().contains('@'))
         && (endpoint.scheme_str() == Some("https")
             || endpoint.scheme_str() == Some("http") && loopback)
 }
