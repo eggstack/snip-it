@@ -987,10 +987,11 @@ impl Database {
                     .fetch_one(&mut **tx)
                     .await?;
             if !existing {
-                let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM snippets WHERE user_id = ?")
-                    .bind(user_id)
-                    .fetch_one(&mut **tx)
-                    .await?;
+                let count: i64 =
+                    sqlx::query_scalar("SELECT COUNT(*) FROM snippets WHERE user_id = ?")
+                        .bind(user_id)
+                        .fetch_one(&mut **tx)
+                        .await?;
                 if count >= i64::from(limit.get()) {
                     return Err(DbError::Validation(ACCOUNT_SNIPPET_LIMIT.to_owned()));
                 }
@@ -2214,7 +2215,9 @@ mod tests {
         let mut tombstone = row;
         tombstone.updated_at = 11;
         tombstone.deleted = true;
-        db.upsert_snippet(&tombstone, &account, &extra).await.unwrap();
+        db.upsert_snippet(&tombstone, &account, &extra)
+            .await
+            .unwrap();
 
         let next = sequence_snippet("quota-next", 12);
         let error = db
