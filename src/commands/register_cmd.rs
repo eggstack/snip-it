@@ -163,13 +163,16 @@ pub fn join(server: String, runtime: &tokio::runtime::Runtime) -> SnipResult<()>
     use crate::error::SnipError;
     use std::io::{IsTerminal, Read};
 
-    let endpoint = url::Url::parse(&server)
+    let endpoint = server
+        .parse::<tonic::codegen::http::Uri>()
         .map_err(|_| SnipError::runtime_error("Invalid sync server URL", None))?;
-    let loopback = matches!(endpoint.host(), Some(url::Host::Ipv4(ip)) if ip.is_loopback())
-        || matches!(endpoint.host(), Some(url::Host::Ipv6(ip)) if ip.is_loopback());
-    if !endpoint.username().is_empty()
-        || endpoint.password().is_some()
-        || !(endpoint.scheme() == "https" || endpoint.scheme() == "http" && loopback)
+    let loopback = endpoint
+        .host()
+        .and_then(|host| host.trim_matches(['[', ']']).parse::<std::net::IpAddr>().ok())
+        .is_some_and(|ip| ip.is_loopback());
+    if endpoint.authority().is_none_or(|a| a.as_str().contains('@'))
+        || !(endpoint.scheme_str() == Some("https")
+            || endpoint.scheme_str() == Some("http") && loopback)
     {
         return Err(SnipError::runtime_error(
             "Join requires an HTTPS URL (HTTP is only allowed for loopback IPs)",
