@@ -84,10 +84,18 @@ async fn offline_account_works_with_hosted_registration_closed() {
             tokio::time::sleep(Duration::from_millis(50)).await;
         };
         let mut request = tonic::Request::new(ListLibrariesRequest::default());
-        request.metadata_mut().insert("authorization", format!("Bearer {}", key.trim()).parse().unwrap());
+        request.metadata_mut().insert(
+            "authorization",
+            format!("Bearer {}", key.trim()).parse().unwrap(),
+        );
         let result = client.list_libraries(request).await.unwrap().into_inner();
         assert_eq!(result.libraries.len(), 1);
-        let denied = client.register(RegisterRequest::default()).await.unwrap_err();
+        let denied = client
+            .register(RegisterRequest::default())
+            .await
+            .unwrap_err();
         assert_eq!(denied.code(), tonic::Code::PermissionDenied);
-    }).await.expect("local daemon did not finish the enrollment check");
+    })
+    .await
+    .expect("local daemon did not finish the enrollment check");
 }
