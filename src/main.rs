@@ -1048,7 +1048,12 @@ fn command_behavior(cmd: Option<&Commands>) -> CommandBehavior {
         ) => (StartupRecoveryPolicy::Allow, StartupServices::Logging),
 
         // ── Explicit sync commands: suppress recovery, logging only ──
-        Some(Commands::Sync { .. } | Commands::Cron(_) | Commands::Register(_) | Commands::Join { .. }) => (
+        Some(
+            Commands::Sync { .. }
+            | Commands::Cron(_)
+            | Commands::Register(_)
+            | Commands::Join { .. },
+        ) => (
             StartupRecoveryPolicy::SuppressExplicitSync,
             StartupServices::Logging,
         ),
