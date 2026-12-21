@@ -44,17 +44,37 @@ async fn offline_account_works_with_hosted_registration_closed() {
             .env("HTTP_PORT", &http_port);
         c
     };
-    let provision = || command().arg("provision-account").arg("--output").arg(&credential).output().unwrap();
+    let provision = || {
+        command()
+            .arg("provision-account")
+            .arg("--output")
+            .arg(&credential)
+            .output()
+            .unwrap()
+    };
     let result = provision();
     assert!(result.status.success(), "operator command failed");
     let key = std::fs::read_to_string(&credential).unwrap();
-    assert_eq!(std::fs::metadata(&credential).unwrap().permissions().mode() & 0o777, 0o600);
+    assert_eq!(
+        std::fs::metadata(&credential).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
     assert!(!String::from_utf8_lossy(&result.stdout).contains(key.trim()));
     assert!(!String::from_utf8_lossy(&result.stderr).contains(key.trim()));
-    assert!(!provision().status.success(), "must not overwrite a credential");
+    assert!(
+        !provision().status.success(),
+        "must not overwrite a credential"
+    );
     assert!(std::fs::read_to_string(&credential).unwrap() == key);
 
-    let _daemon = Daemon(command().arg("serve").stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap());
+    let _daemon = Daemon(
+        command()
+            .arg("serve")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
     tokio::time::timeout(Duration::from_secs(20), async {
         let url = format!("http://127.0.0.1:{grpc_port}");
         let mut client = loop {
