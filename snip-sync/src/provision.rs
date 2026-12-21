@@ -10,7 +10,10 @@ pub fn run(output: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::load()?;
     let database = Path::new(&config.db_path);
     if config.db_path.starts_with("sqlite:") || !database.is_file() {
-        return Err("Provisioning requires the configured database to be an existing SQLite file path".into());
+        return Err(
+            "Provisioning requires the configured database to be an existing SQLite file path"
+                .into(),
+        );
     }
     let _lock = ServerLock::try_acquire(&paths::state_dir())?;
 
@@ -33,9 +36,9 @@ pub fn run(output: &Path) -> Result<(), Box<dyn std::error::Error>> {
         let db = Database::connect(&config.db_path, config.db_max_connections).await?;
         db.create_user(&key).await
     });
-    let account = account.map_err(|_| {
-        "Account creation failed; discard the credential output rather than distributing it"
-    })?;
+    let account = account.map_err(
+        |_| "Account creation failed; discard the credential output rather than distributing it",
+    )?;
     println!("Created account {account}; credential written to the requested file");
     Ok(())
 }
