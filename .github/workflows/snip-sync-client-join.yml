@@ -16,6 +16,9 @@ jobs:
         with:
           toolchain: stable
       - run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+      - name: Check formatting without masking compile evidence
+        continue-on-error: true
+        run: cargo fmt --all -- --check
       - run: cargo check --locked --workspace --all-targets
       - run: cargo test --locked -p snip-sync --test operator_enrollment
   native-keychain:
