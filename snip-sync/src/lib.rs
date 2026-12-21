@@ -399,13 +399,15 @@ pub fn account_row_limits_from_env(
         let value: Option<u32> = parse_env(env, name)?;
         match value.or(hosted.then_some(hosted_default)) {
             None => Ok(None),
-            Some(value) => NonZeroU32::new(value).map(Some).ok_or_else(|| {
-                ConfigLoadError::InvalidRange {
-                    name,
-                    value: value.to_string(),
-                    reason: "must be positive".into(),
-                }
-            }),
+            Some(value) => {
+                NonZeroU32::new(value)
+                    .map(Some)
+                    .ok_or_else(|| ConfigLoadError::InvalidRange {
+                        name,
+                        value: value.to_string(),
+                        reason: "must be positive".into(),
+                    })
+            }
         }
     };
     Ok(db::AccountRowLimits {
@@ -459,14 +461,18 @@ impl Config {
         let open_registration =
             parse_bool_env(env, "SNIP_SYNC_OPEN_REGISTRATION")?.unwrap_or(!hosted);
         let register_per_minute = parse_env(env, "REGISTER_PER_MINUTE")?
-            .or(server.rate_limit.as_ref().and_then(|r| r.register_per_minute))
+            .or(server
+                .rate_limit
+                .as_ref()
+                .and_then(|r| r.register_per_minute))
             .unwrap_or(DEFAULT_REGISTER_PER_MINUTE);
         if register_per_minute == 0 {
             return Err(ConfigLoadError::InvalidRange {
                 name: "REGISTER_PER_MINUTE",
                 value: register_per_minute.to_string(),
-                reason: "must be nonzero; use SNIP_SYNC_OPEN_REGISTRATION=false to close registration"
-                    .into(),
+                reason:
+                    "must be nonzero; use SNIP_SYNC_OPEN_REGISTRATION=false to close registration"
+                        .into(),
             });
         }
 
@@ -541,7 +547,11 @@ impl Config {
                     .as_ref()
                     .and_then(|r| r.requests_per_minute))
                 .unwrap_or(DEFAULT_RATE_LIMIT_PER_MINUTE),
-            register_per_minute: if open_registration { register_per_minute } else { 0 },
+            register_per_minute: if open_registration {
+                register_per_minute
+            } else {
+                0
+            },
             metrics_auth_failures_per_minute: parse_env(env, "METRICS_AUTH_FAILURES_PER_MINUTE")?
                 .or(server
                     .rate_limit
@@ -1496,7 +1506,9 @@ impl SnippetSync for SnipSyncService {
                     }
                     self.record_request_duration("push_snippets", start);
                     self.record_request_finished("push_snippets", false);
-                    return Err(Status::resource_exhausted("Account snippet row limit reached"));
+                    return Err(Status::resource_exhausted(
+                        "Account snippet row limit reached",
+                    ));
                 }
                 Err(e) => {
                     tracing::warn!(
@@ -1680,7 +1692,9 @@ impl SnippetSync for SnipSyncService {
                     }
                     self.record_request_duration("sync", start);
                     self.record_request_finished("sync", false);
-                    return Err(Status::resource_exhausted("Account snippet row limit reached"));
+                    return Err(Status::resource_exhausted(
+                        "Account snippet row limit reached",
+                    ));
                 }
                 Err(e) => {
                     // A database error is an infrastructure failure, not a
@@ -2300,10 +2314,12 @@ mod tests {
         .unwrap();
         assert_eq!(hosted.libraries.map(std::num::NonZeroU32::get), Some(20));
         assert_eq!(hosted.snippets.map(std::num::NonZeroU32::get), Some(150));
-        assert!(account_row_limits_from_env(&|name| {
-            (name == "SNIP_SYNC_MAX_ACCOUNT_LIBRARIES").then(|| "0".into())
-        })
-        .is_err());
+        assert!(
+            account_row_limits_from_env(&|name| {
+                (name == "SNIP_SYNC_MAX_ACCOUNT_LIBRARIES").then(|| "0".into())
+            })
+            .is_err()
+        );
     }
 
     #[tokio::test]
@@ -2326,33 +2342,76 @@ mod tests {
                 .await
                 .unwrap();
             let api_key = client
-                .register(RegisterRequest { device_id: "quota-test".into() })
-                .await.unwrap().into_inner().api_key;
+                .register(RegisterRequest {
+                    device_id: "quota-test".into(),
+                })
+                .await
+                .unwrap()
+                .into_inner()
+                .api_key;
             let err = client
-                .create_library(CreateLibraryRequest { api_key: api_key.clone(), name: "extra".into() })
-                .await.unwrap_err();
+                .create_library(CreateLibraryRequest {
+                    api_key: api_key.clone(),
+                    name: "extra".into(),
+                })
+                .await
+                .unwrap_err();
             assert_eq!(err.code(), tonic::Code::ResourceExhausted);
 
-            let rows = || vec![proto_snippet("quota-one", 100), proto_snippet("quota-two", 100)];
-            let err = client.push_snippets(PushSnippetsRequest {
-                api_key: api_key.clone(), snippets: rows(), library_id: String::new(),
-            }).await.unwrap_err();
+            let rows = || {
+                vec![
+                    proto_snippet("quota-one", 100),
+                    proto_snippet("quota-two", 100),
+                ]
+            };
+            let err = client
+                .push_snippets(PushSnippetsRequest {
+                    api_key: api_key.clone(),
+                    snippets: rows(),
+                    library_id: String::new(),
+                })
+                .await
+                .unwrap_err();
             assert_eq!(err.code(), tonic::Code::ResourceExhausted);
-            let err = client.sync(SyncRequest {
-                api_key: api_key.clone(), local_snippets: rows(),
-                last_sync_timestamp: 0, last_sync_sequence: 0,
-                library_id: String::new(), limit: 20, offset: 0,
-            }).await.unwrap_err();
+            let err = client
+                .sync(SyncRequest {
+                    api_key: api_key.clone(),
+                    local_snippets: rows(),
+                    last_sync_timestamp: 0,
+                    last_sync_sequence: 0,
+                    library_id: String::new(),
+                    limit: 20,
+                    offset: 0,
+                })
+                .await
+                .unwrap_err();
             assert_eq!(err.code(), tonic::Code::ResourceExhausted);
-            let rows = client.get_snippets(GetSnippetsRequest {
-                api_key: api_key.clone(), library_id: String::new(), limit: 20, offset: 0, since: 0,
-            }).await.unwrap().into_inner().snippets;
+            let rows = client
+                .get_snippets(GetSnippetsRequest {
+                    api_key: api_key.clone(),
+                    library_id: String::new(),
+                    limit: 20,
+                    offset: 0,
+                    since: 0,
+                })
+                .await
+                .unwrap()
+                .into_inner()
+                .snippets;
             assert!(rows.is_empty());
-            let final_write = client.push_snippets(PushSnippetsRequest {
-                api_key, snippets: vec![proto_snippet("quota-new", 100)], library_id: String::new(),
-            }).await.unwrap().into_inner();
+            let final_write = client
+                .push_snippets(PushSnippetsRequest {
+                    api_key,
+                    snippets: vec![proto_snippet("quota-new", 100)],
+                    library_id: String::new(),
+                })
+                .await
+                .unwrap()
+                .into_inner();
             assert!(final_write.success);
-        }).await.unwrap();
+        })
+        .await
+        .unwrap();
         server.abort();
     }
 
@@ -3662,7 +3721,12 @@ mod tests {
         };
         assert_eq!(load(None, None).unwrap().register_per_minute, 3);
         assert_eq!(load(Some("true"), None).unwrap().register_per_minute, 0);
-        assert_eq!(load(Some("true"), Some("true")).unwrap().register_per_minute, 3);
+        assert_eq!(
+            load(Some("true"), Some("true"))
+                .unwrap()
+                .register_per_minute,
+            3
+        );
         assert_eq!(load(None, Some("false")).unwrap().register_per_minute, 0);
         assert!(load(Some("typo"), None).is_err());
         assert!(load(Some("true"), Some("typo")).is_err());
