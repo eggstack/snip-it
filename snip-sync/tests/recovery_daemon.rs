@@ -4,9 +4,13 @@ use snip_proto::{
     PushSnippetsRequest, RegisterRequest, Snippet, SyncRequest,
     snippet_sync_client::SnippetSyncClient,
 };
-use std::{net::TcpListener, path::Path, process::{Child, Command, Stdio},
-    time::{Duration, Instant}};
 use std::os::unix::fs::PermissionsExt;
+use std::{
+    net::TcpListener,
+    path::Path,
+    process::{Child, Command, Stdio},
+    time::{Duration, Instant},
+};
 use tonic::transport::{Channel, Endpoint};
 
 struct Daemon(Child);
@@ -18,7 +22,9 @@ impl Drop for Daemon {
             unsafe { libc::kill(self.0.id() as libc::pid_t, libc::SIGTERM) };
             let deadline = Instant::now() + Duration::from_secs(5);
             while Instant::now() < deadline {
-                if self.0.try_wait().ok().flatten().is_some() { return; }
+                if self.0.try_wait().ok().flatten().is_some() {
+                    return;
+                }
                 std::thread::sleep(Duration::from_millis(25));
             }
             let _ = self.0.kill();
@@ -35,40 +41,55 @@ async fn start(root: &Path, database: &Path) -> (Daemon, SnippetSyncClient<Chann
     let config = root.join("config.toml");
     std::fs::write(&config, "").unwrap();
     drop((grpc, http));
-    let daemon = Daemon(Command::new(env!("CARGO_BIN_EXE_snip-sync"))
-        .arg("serve")
-        .env_clear()
-        .env("HOME", root)
-        .env("XDG_CONFIG_HOME", root.join("config"))
-        .env("XDG_DATA_HOME", root.join("data"))
-        .env("XDG_STATE_HOME", root.join("state"))
-        .env("CONFIG_PATH", config)
-        .env("SNIP_SYNC_STATE_DIR", root.join("lock"))
-        .env("DATABASE_URL", database)
-        .env("SNIP_SYNC_ALLOW_HTTP", "true")
-        .env("GRPC_HOST", "127.0.0.1")
-        .env("HTTP_HOST", "127.0.0.1")
-        .env("GRPC_PORT", port.to_string())
-        .env("HTTP_PORT", http_port.to_string())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn().expect("spawn disposable daemon"));
+    let daemon = Daemon(
+        Command::new(env!("CARGO_BIN_EXE_snip-sync"))
+            .arg("serve")
+            .env_clear()
+            .env("HOME", root)
+            .env("XDG_CONFIG_HOME", root.join("config"))
+            .env("XDG_DATA_HOME", root.join("data"))
+            .env("XDG_STATE_HOME", root.join("state"))
+            .env("CONFIG_PATH", config)
+            .env("SNIP_SYNC_STATE_DIR", root.join("lock"))
+            .env("DATABASE_URL", database)
+            .env("SNIP_SYNC_ALLOW_HTTP", "true")
+            .env("GRPC_HOST", "127.0.0.1")
+            .env("HTTP_HOST", "127.0.0.1")
+            .env("GRPC_PORT", port.to_string())
+            .env("HTTP_PORT", http_port.to_string())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn disposable daemon"),
+    );
     let endpoint = Endpoint::from_shared(format!("http://127.0.0.1:{port}"))
-        .unwrap().connect_timeout(Duration::from_millis(250))
+        .unwrap()
+        .connect_timeout(Duration::from_millis(250))
         .timeout(Duration::from_secs(10));
     let conn = tokio::time::timeout(Duration::from_secs(12), async {
         loop {
-            if let Ok(c) = endpoint.connect().await { break c; }
+            if let Ok(c) = endpoint.connect().await {
+                break c;
+            }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-    }).await.expect("disposable daemon listens");
+    })
+    .await
+    .expect("disposable daemon listens");
     (daemon, SnippetSyncClient::new(conn))
 }
 
 fn snapshot(source: &Path, target: &Path) {
-    assert!(Command::new("python3").arg("-I")
-        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/sqlite-snapshot.py"))
-        .arg(source).arg(target).status().expect("run snapshot helper").success());
+    assert!(
+        Command::new("python3")
+            .arg("-I")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/sqlite-snapshot.py"))
+            .arg(source)
+            .arg(target)
+            .status()
+            .expect("run snapshot helper")
+            .success()
+    );
 }
 
 #[tokio::test]
@@ -83,8 +104,11 @@ async fn daemon_recovers_registered_account_and_committed_snippets() {
     let saved = backup.path().join("snapshot.db");
     let restored = recovery.path().join("restore.db");
     let (daemon, mut client) = start(initial.path(), &live).await;
-    let account = client.register(RegisterRequest::default()).await
-        .expect("register disposable account").into_inner();
+    let account = client
+        .register(RegisterRequest::default())
+        .await
+        .expect("register disposable account")
+        .into_inner();
     assert!(account.success);
     let now = time::OffsetDateTime::now_utc().unix_timestamp();
     let sample = |deleted| Snippet {
@@ -98,11 +122,15 @@ async fn daemon_recovers_registered_account_and_committed_snippets() {
     };
     let visible = sample(false);
     let tombstone = sample(true);
-    let pushed = client.push_snippets(PushSnippetsRequest {
-        api_key: account.api_key.clone(),
-        snippets: vec![visible.clone(), tombstone.clone()],
-        ..Default::default()
-    }).await.expect("push fixtures").into_inner();
+    let pushed = client
+        .push_snippets(PushSnippetsRequest {
+            api_key: account.api_key.clone(),
+            snippets: vec![visible.clone(), tombstone.clone()],
+            ..Default::default()
+        })
+        .await
+        .expect("push fixtures")
+        .into_inner();
     assert_eq!(pushed.accepted_count, 2);
     snapshot(&live, &saved); // Source daemon is still running.
     drop(client);
@@ -111,11 +139,19 @@ async fn daemon_recovers_registered_account_and_committed_snippets() {
 
     for _ in 0..2 {
         let (recovered, mut client) = start(recovery.path(), &restored).await;
-        let rows = client.sync(SyncRequest {
-            api_key: account.api_key.clone(),
-            ..Default::default()
-        }).await.expect("authenticate and read from fresh daemon").into_inner().snippets;
-        assert!(rows.iter().any(|row| row.id == visible.id && !row.deleted && row.command == visible.command));
+        let rows = client
+            .sync(SyncRequest {
+                api_key: account.api_key.clone(),
+                ..Default::default()
+            })
+            .await
+            .expect("authenticate and read from fresh daemon")
+            .into_inner()
+            .snippets;
+        assert!(
+            rows.iter()
+                .any(|row| row.id == visible.id && !row.deleted && row.command == visible.command)
+        );
         assert!(rows.iter().any(|row| row.id == tombstone.id && row.deleted));
         drop(client);
         drop(recovered);
