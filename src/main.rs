@@ -143,6 +143,11 @@ enum Commands {
     /// Register a new sync account
     #[command(alias = "reg")]
     Register(commands::register_cmd::RegisterArgs),
+    /// Join an existing sync account using a credential from standard input
+    Join {
+        #[arg(long)]
+        server: String,
+    },
     /// Manage snippet libraries
     #[command(alias = "lib")]
     Library {
@@ -782,6 +787,9 @@ fn dispatch_command(cli: Option<Commands>) -> SnipResult<CliOutcome> {
         Some(Commands::Cron(args)) => {
             commands::cron_cmd::run(args.interval)?;
         }
+        Some(Commands::Join { server }) => {
+            commands::register_cmd::join(server, &RUNTIME)?;
+        }
         Some(Commands::Register(args)) => {
             commands::register_cmd::run(args.server, args.force, &RUNTIME)?;
         }
@@ -1040,7 +1048,12 @@ fn command_behavior(cmd: Option<&Commands>) -> CommandBehavior {
         ) => (StartupRecoveryPolicy::Allow, StartupServices::Logging),
 
         // ── Explicit sync commands: suppress recovery, logging only ──
-        Some(Commands::Sync { .. } | Commands::Cron(_) | Commands::Register(_)) => (
+        Some(
+            Commands::Sync { .. }
+            | Commands::Cron(_)
+            | Commands::Register(_)
+            | Commands::Join { .. },
+        ) => (
             StartupRecoveryPolicy::SuppressExplicitSync,
             StartupServices::Logging,
         ),

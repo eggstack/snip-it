@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 const KEYCHAIN_SERVICE: &str = "snp-sync";
 pub(crate) const KEYCHAIN_MARKER: &str = "@keychain";
 const KEYCHAIN_DEFAULT_USER: &str = "api-key";
+const KEYCHAIN_POINTER_PREFIX: &str = "@keychain:";
+const JOIN_SLOT_PREFIX: &str = "@keychain:join-";
 
 pub const DEFAULT_SERVER_URL: &str = "http://localhost:50051";
 
@@ -240,8 +242,11 @@ fn serialize_api_key<S: serde::Serializer>(
     }
     // If the key is already the keychain marker, just write the marker
     // without touching the keychain (avoids overwriting the real key).
-    if api_key == KEYCHAIN_MARKER {
-        return serializer.serialize_str(KEYCHAIN_MARKER);
+    if api_key == KEYCHAIN_MARKER || valid_join_marker(api_key) {
+        return serializer.serialize_str(api_key);
+    }
+    if api_key.starts_with(JOIN_SLOT_PREFIX) {
+        return Err(serde::ser::Error::custom("invalid join credential pointer"));
     }
     // Test-only credential file: skip keychain, write plaintext directly.
     // This ensures the credential file and sync.toml stay in sync.
@@ -271,6 +276,13 @@ fn deserialize_api_key<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<String, D::Error> {
     let raw: String = Deserialize::deserialize(deserializer)?;
+    if raw.starts_with(JOIN_SLOT_PREFIX) {
+        if !valid_join_marker(&raw) {
+            return Err(serde::de::Error::custom("invalid join credential pointer"));
+        }
+        return keychain_retrieve(&raw[KEYCHAIN_POINTER_PREFIX.len()..])
+            .map_err(|_| serde::de::Error::custom("joined account credential is unavailable"));
+    }
     if raw == KEYCHAIN_MARKER {
         // Test-only credential file: read the actual key from the file.
         // This bypasses the keychain entirely, ensuring deterministic
@@ -329,6 +341,61 @@ fn deserialize_api_key<'de, D: serde::Deserializer<'de>>(
     } else {
         Ok(raw)
     }
+}
+
+fn valid_join_marker(value: &str) -> bool {
+    value
+        .strip_prefix(JOIN_SLOT_PREFIX)
+        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
+}
+
+fn existing_join_marker(path: &std::path::Path) -> Option<String> {
+    let content = std::fs::read_to_string(path).ok()?;
+    let values = toml::from_str::<toml::Value>(&strip_integrity_line(&content)).ok()?;
+    let marker = values
+        .get("settings")?
+        .get("sync")?
+        .get("api_key")?
+        .as_str()?;
+    valid_join_marker(marker).then(|| marker.to_owned())
+}
+
+/// Save a verified credential for a fresh client profile only.
+pub(crate) fn commit_joined_account(settings: &SyncSettings) -> SnipResult<()> {
+    let state_dir = crate::local_data::transaction_dir();
+    crate::transaction::gate_mutation_on_interrupted_transactions(
+        &crate::config::derive_sync_state_dir(),
+        &state_dir,
+    )?;
+    let _local_lock = crate::local_data::acquire_local_data_lock(&state_dir)?;
+    let path = get_sync_config_path();
+    match std::fs::symlink_metadata(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        _ => {
+            return Err(SnipError::runtime_error(
+                "Join requires a fresh sync profile",
+                None,
+            ));
+        }
+    }
+    let marker = format!("{JOIN_SLOT_PREFIX}{}", uuid::Uuid::new_v4());
+    let user = &marker[KEYCHAIN_POINTER_PREFIX.len()..];
+    let mut pointer = settings.clone();
+    pointer.api_key = marker.clone();
+    keychain_store(&settings.api_key, user)?;
+    if let Err(err) = write_sync_settings_locked(&path, pointer) {
+        // A filesystem error after rename can make commit status uncertain.
+        // Preserve a slot if the live configuration already points to it.
+        if matches!(
+            std::fs::symlink_metadata(&path),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound
+        ) && let Ok(entry) = keyring::Entry::new(KEYCHAIN_SERVICE, user)
+        {
+            let _ = entry.delete_credential();
+        }
+        return Err(err);
+    }
+    Ok(())
 }
 
 fn keychain_store(api_key: &str, user: &str) -> SnipResult<()> {
@@ -479,10 +546,22 @@ pub fn save_sync_settings(settings: &SyncSettings) -> SnipResult<()> {
     let _local_lock = crate::local_data::acquire_local_data_lock(&state_dir)?;
 
     let path = get_sync_config_path();
+    let mut settings = settings.clone();
+    if let Some(marker) = existing_join_marker(&path) {
+        if keychain_retrieve(&marker[KEYCHAIN_POINTER_PREFIX.len()..])? != settings.api_key {
+            return Err(SnipError::runtime_error(
+                "Cannot replace credentials for a joined profile",
+                None,
+            ));
+        }
+        settings.api_key = marker;
+    }
+    write_sync_settings_locked(&path, settings)
+}
+
+fn write_sync_settings_locked(path: &std::path::Path, settings: SyncSettings) -> SnipResult<()> {
     let config = SyncConfigFile {
-        settings: SyncConfigSettings {
-            sync: settings.clone(),
-        },
+        settings: SyncConfigSettings { sync: settings },
     };
 
     let content = toml::to_string_pretty(&config)
@@ -491,11 +570,11 @@ pub fn save_sync_settings(settings: &SyncSettings) -> SnipResult<()> {
     let checksum = compute_crc32(&content);
     let content_with_integrity = format!("# integrity: {checksum}\n{content}");
 
-    crate::utils::atomic::write_private_atomic(&path, &content_with_integrity, "sync")?;
+    crate::utils::atomic::write_private_atomic(path, &content_with_integrity, "sync")?;
 
     crate::test_failpoints::mutation_barrier("sync-config-update-before-cache-invalidate");
 
-    invalidate_toml_cache(&path);
+    invalidate_toml_cache(path);
     crate::clipboard::invalidate_clipboard_settings_cache();
 
     Ok(())
@@ -635,6 +714,9 @@ pub fn load_sync_settings() -> SnipResult<SyncSettings> {
 /// in-memory settings for the current operation, so the caller can still
 /// complete the sync/register with the real credential.
 pub fn migrate_plaintext_api_key_to_keychain() {
+    if existing_join_marker(&get_sync_config_path()).is_some() {
+        return;
+    }
     let Ok(settings) = load_sync_settings() else {
         return;
     };

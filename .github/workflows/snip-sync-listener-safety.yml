@@ -1,0 +1,82 @@
+name: Snip Sync daemon qualification
+on:
+  push:
+    branches: [main, work/snip-sync-main-integration]
+    paths: ['snip-sync/**', 'snip-proto/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/snip-sync-listener-safety.yml']
+  pull_request:
+    branches: [main]
+    paths: ['snip-sync/**', 'snip-proto/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/snip-sync-listener-safety.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  listener-safety:
+    name: Linux daemon qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch as of 2026-11-17
+        with:
+          toolchain: "1.94"
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+      - name: Rehearse committed WAL recovery
+        run: python3 -I snip-sync/scripts/test-sqlite-snapshot.py
+      - name: Run database, enrollment, quotas, provisioning, and restore tests
+        run: cargo test --locked -p snip-sync --lib --test operator_enrollment --test recovery_daemon
+      - name: Build daemon for the listener policy smoke
+        run: cargo build --locked -p snip-sync --bin snip-sync
+      - name: Verify daemon policy and health on loopback
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, socket, subprocess, tempfile, time, urllib.request
+
+          binary = pathlib.Path("target/debug/snip-sync").resolve()
+          with tempfile.TemporaryDirectory() as directory:
+              root = pathlib.Path(directory)
+              env = dict(os.environ, HOME=directory, XDG_CONFIG_HOME=str(root / "config"),
+                         XDG_DATA_HOME=str(root / "data"), XDG_STATE_HOME=str(root / "state"),
+                         CONFIG_PATH=str(root / "config.toml"), SNIP_SYNC_STATE_DIR=str(root / "lock"),
+                         DATABASE_URL=str(root / "snippets.db"), GRPC_HOST="127.0.0.1",
+                         HTTP_HOST="127.0.0.1", TLS_ENABLED="false", SNIP_SYNC_ALLOW_HTTP="true")
+              root.joinpath("config.toml").write_text("")
+              rejected = subprocess.run([binary, "serve"], env=dict(env, HTTP_HOST="0.0.0.0"),
+                                        capture_output=True, text=True, timeout=10)
+              assert rejected.returncode and "both gRPC and HTTP bind addresses are loopback" in rejected.stderr, rejected
+              print("Local plaintext policy refused a non-loopback address before binding.", flush=True)
+              for acknowledged_proxy in ("false", "true"):
+                  with socket.socket() as grpc, socket.socket() as http:
+                      grpc.bind(("127.0.0.1", 0))
+                      http.bind(("127.0.0.1", 0))
+                      grpc_port, http_port = grpc.getsockname()[1], http.getsockname()[1]
+                  effective = dict(env, GRPC_PORT=str(grpc_port), HTTP_PORT=str(http_port),
+                                   TLS_ENABLED=acknowledged_proxy,
+                                   SNIP_SYNC_ALLOW_HTTP="true" if acknowledged_proxy == "false" else "false")
+                  with tempfile.TemporaryFile(mode="w+b") as log:
+                      process = subprocess.Popen([binary, "serve"], env=effective, stdout=log, stderr=log)
+                      try:
+                          deadline = time.monotonic() + 10
+                          while time.monotonic() < deadline and process.poll() is None:
+                              try:
+                                  with urllib.request.urlopen(f"http://127.0.0.1:{http_port}/health", timeout=1) as health:
+                                      assert json.load(health)["status"] == "healthy"
+                                  with socket.create_connection(("127.0.0.1", grpc_port), timeout=1):
+                                      pass
+                                  break
+                              except OSError:
+                                  time.sleep(0.1)
+                          else:
+                              log.seek(0)
+                              raise AssertionError(log.read().decode(errors="replace"))
+                      finally:
+                          process.terminate()
+                          try:
+                              process.wait(timeout=10)
+                          except subprocess.TimeoutExpired:
+                              process.kill()
+                              process.wait()
+                      print("Both loopback listeners reached; TLS proxy acknowledgement:", acknowledged_proxy, flush=True)
+          PY

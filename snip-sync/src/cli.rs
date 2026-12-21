@@ -30,6 +30,12 @@ pub enum Command {
         #[arg(long)]
         out_dir: Option<PathBuf>,
     },
+    /// Create an account locally while the daemon is stopped (Unix only)
+    ProvisionAccount {
+        /// New private file to receive the account key; never overwritten
+        #[arg(long)]
+        output: PathBuf,
+    },
     /// Open config file in $EDITOR
     Edit,
     /// Stop a running server

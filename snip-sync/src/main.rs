@@ -5,6 +5,7 @@ use snip_sync::cli::{Cli, Command, StartupCommand};
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::time::Duration;
 
+mod provision;
 mod update;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -19,6 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(Command::Cert { force, out_dir }) => {
             snip_sync::cert::generate_dev_certs(force, out_dir)?
         }
+        Some(Command::ProvisionAccount { output }) => provision::run(&output)?,
         Some(Command::Edit) => cmd_edit()?,
         Some(Command::Stop { force }) => cmd_stop(force)?,
         Some(Command::Restart { force }) => cmd_restart(force)?,
@@ -81,6 +83,7 @@ fn serve() -> Result<(), Box<dyn std::error::Error>> {
     snip_sync::bootstrap::ensure_layout()?;
     snip_sync::bootstrap::ensure_config_file()?;
     let config = snip_sync::Config::load()?;
+    let row_limits = snip_sync::account_row_limits_from_env(&env)?;
     let grpc_addr = resolve_socket_addr(&config.grpc_host, config.grpc_port)?;
     let http_addr = resolve_socket_addr(&config.http_host, config.http_port)?;
     snip_sync::startup::validate_transport_policy(
@@ -116,16 +119,27 @@ fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let rt = tokio::runtime::Runtime::new()?;
     // The kernel lock owns the current server identity for the lifetime of
     // the process. Older PID files are never created by new servers.
-    rt.block_on(serve_inner(config))
+    // Pass the exact endpoints checked above. Resolving again after startup
+    // work could bind a different address than the transport policy allowed.
+    rt.block_on(serve_inner(config, grpc_addr, http_addr, row_limits))
 }
 
-async fn serve_inner(config: snip_sync::Config) -> Result<(), Box<dyn std::error::Error>> {
+async fn serve_inner(
+    config: snip_sync::Config,
+    grpc_addr: SocketAddr,
+    http_addr: SocketAddr,
+    row_limits: snip_sync::db::AccountRowLimits,
+) -> Result<(), Box<dyn std::error::Error>> {
     use snip_proto::snippet_sync_server::SnippetSyncServer;
     use snip_sync::{AppState, Database, Metrics, PremadeManager, RateLimiter, SnipSyncService};
     use std::sync::Arc;
     use std::time::Duration;
 
-    let db = Arc::new(Database::connect(&config.db_path, config.db_max_connections).await?);
+    let db = Arc::new(
+        Database::connect(&config.db_path, config.db_max_connections)
+            .await?
+            .with_account_row_limits(row_limits),
+    );
     tracing::info!("Database initialized at {}", config.db_path);
 
     match db.migrate_plaintext_api_keys().await {
@@ -153,9 +167,6 @@ async fn serve_inner(config: snip_sync::Config) -> Result<(), Box<dyn std::error
             return Err(e.into());
         }
     }
-
-    let grpc_addr = resolve_socket_addr(&config.grpc_host, config.grpc_port)?;
-    let http_addr = resolve_socket_addr(&config.http_host, config.http_port)?;
 
     // Bind both listeners before spawning either service. This makes port and
     // address errors fail the command immediately instead of leaving a

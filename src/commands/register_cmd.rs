@@ -158,3 +158,87 @@ mod tests {
         assert_eq!(mask_api_key("12345678"), "****");
     }
 }
+
+#[allow(clippy::field_reassign_with_default)] // SyncSettings implements Drop.
+pub fn join(server: String, runtime: &tokio::runtime::Runtime) -> SnipResult<()> {
+    use crate::error::SnipError;
+    use std::io::{IsTerminal, Read};
+
+    if !join_transport_allowed(&server) {
+        return Err(SnipError::runtime_error(
+            "Join requires an HTTPS URL (HTTP is only allowed for loopback IPs)",
+            None,
+        ));
+    }
+    let stdin = std::io::stdin();
+    if stdin.is_terminal() {
+        return Err(SnipError::runtime_error(
+            "Provide the credential via stdin from a private file, not the terminal",
+            None,
+        ));
+    }
+    let mut input = zeroize::Zeroizing::new(String::new());
+    stdin
+        .lock()
+        .take(128)
+        .read_to_string(&mut input)
+        .map_err(|_| SnipError::runtime_error("Could not read the join credential", None))?;
+    let key = uuid::Uuid::parse_str(input.trim())
+        .map_err(|_| SnipError::runtime_error("Invalid operator-issued credential", None))?;
+    if input.len() == 128 {
+        return Err(SnipError::runtime_error(
+            "Invalid operator-issued credential",
+            None,
+        ));
+    }
+    let mut settings = SyncSettings::default();
+    settings.enabled = true;
+    settings.server_url = server;
+    settings.api_key = key.to_string();
+    settings.device_id = uuid::Uuid::new_v4().to_string();
+    settings.credential_revision = 1;
+    runtime
+        .block_on(async {
+            tokio::time::timeout(std::time::Duration::from_secs(15), async {
+                let mut client = crate::sync::SyncClient::create(settings.clone()).await?;
+                client.list_libraries().await?;
+                Ok::<_, SnipError>(())
+            })
+            .await
+        })
+        .map_err(|_| SnipError::runtime_error("Sync account verification timed out", None))?
+        .map_err(|_| SnipError::runtime_error("Sync account verification failed", None))?;
+    crate::config::commit_joined_account(&settings)?;
+    println!("Joined the existing sync account.");
+    Ok(())
+}
+
+fn join_transport_allowed(server: &str) -> bool {
+    let Ok(endpoint) = server.parse::<tonic::codegen::http::Uri>() else {
+        return false;
+    };
+    let loopback = endpoint
+        .host()
+        .and_then(|host| {
+            host.trim_matches(['[', ']'])
+                .parse::<std::net::IpAddr>()
+                .ok()
+        })
+        .is_some_and(|ip| ip.is_loopback());
+    endpoint
+        .authority()
+        .is_some_and(|a| !a.as_str().contains('@'))
+        && (endpoint.scheme_str() == Some("https")
+            || endpoint.scheme_str() == Some("http") && loopback)
+}
+
+#[cfg(test)]
+#[test]
+fn join_transport_rejects_cleartext_remote_endpoints_without_network_access() {
+    assert!(!join_transport_allowed("http://192.0.2.4:50051"));
+    assert!(!join_transport_allowed("http://example.test"));
+    assert!(!join_transport_allowed("https://account@example.test"));
+    assert!(join_transport_allowed("https://example.test"));
+    assert!(join_transport_allowed("http://127.0.0.1:50051"));
+    assert!(join_transport_allowed("http://[::1]:50051"));
+}
