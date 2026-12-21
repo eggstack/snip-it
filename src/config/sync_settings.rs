@@ -351,8 +351,12 @@ fn valid_join_marker(value: &str) -> bool {
 
 fn existing_join_marker(path: &std::path::Path) -> Option<String> {
     let content = std::fs::read_to_string(path).ok()?;
-    let values = toml::from_str::<toml::Value>(strip_integrity_line(&content)).ok()?;
-    let marker = values.get("settings")?.get("sync")?.get("api_key")?.as_str()?;
+    let values = toml::from_str::<toml::Value>(&strip_integrity_line(&content)).ok()?;
+    let marker = values
+        .get("settings")?
+        .get("sync")?
+        .get("api_key")?
+        .as_str()?;
     valid_join_marker(marker).then(|| marker.to_owned())
 }
 
@@ -367,7 +371,12 @@ pub(crate) fn commit_joined_account(settings: &SyncSettings) -> SnipResult<()> {
     let path = get_sync_config_path();
     match std::fs::symlink_metadata(&path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        _ => return Err(SnipError::runtime_error("Join requires a fresh sync profile", None)),
+        _ => {
+            return Err(SnipError::runtime_error(
+                "Join requires a fresh sync profile",
+                None,
+            ));
+        }
     }
     let marker = format!("{JOIN_SLOT_PREFIX}{}", uuid::Uuid::new_v4());
     let user = &marker[KEYCHAIN_POINTER_PREFIX.len()..];
