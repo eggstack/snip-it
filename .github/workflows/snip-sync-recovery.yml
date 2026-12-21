@@ -1,0 +1,20 @@
+name: Snip-sync SQLite recovery rehearsal
+on:
+  push:
+    branches: [work/snip-sync-operator-recovery]
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -I snip-sync/scripts/test-sqlite-snapshot.py
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: "1.94"
+      - name: Rehearse a live snapshot and fresh daemon restore
+        run: cargo test --locked -p snip-sync --test recovery_daemon
