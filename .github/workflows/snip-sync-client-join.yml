@@ -16,9 +16,15 @@ jobs:
         with:
           toolchain: stable
       - run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+      - run: git rev-parse 'HEAD^{tree}'
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo test --locked -p snip-it --bin snp join_transport_rejects_cleartext_remote_endpoints_without_network_access
+      - name: Verify the remote-cleartext refusal test ran
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --locked -p snip-it --lib join_transport_rejects_cleartext_remote_endpoints_without_network_access | tee "$RUNNER_TEMP/join-transport.log"
+          grep -F 'test result: ok. 1 passed;' "$RUNNER_TEMP/join-transport.log"
       - run: cargo test --locked -p snip-sync --test operator_enrollment
   native-keychain:
     runs-on: macos-15
