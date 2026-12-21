@@ -1,7 +1,11 @@
 name: Snip Sync client join qualification
 on:
   push:
-    branches: [work/snip-sync-client-join]
+    branches: [main, work/snip-sync-main-integration]
+    paths: ['src/**', 'snip-sync/**', 'snip-proto/**', 'Cargo.toml', 'Cargo.lock', 'scripts/qualify-client-join.py', '.github/workflows/snip-sync-client-join.yml']
+  pull_request:
+    branches: [main]
+    paths: ['src/**', 'snip-sync/**', 'snip-proto/**', 'Cargo.toml', 'Cargo.lock', 'scripts/qualify-client-join.py', '.github/workflows/snip-sync-client-join.yml']
 permissions:
   contents: read
 jobs:
@@ -9,10 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch as of 2026-11-17
         with:
           toolchain: stable
       - run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
@@ -30,10 +34,10 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch as of 2026-11-17
         with:
           toolchain: stable
       - run: brew install protobuf

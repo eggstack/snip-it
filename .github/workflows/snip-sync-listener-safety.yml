@@ -1,14 +1,19 @@
-name: Snip-sync listener safety
+name: Snip Sync daemon qualification
 on:
   push:
-    branches: [work/snip-sync-production-readiness]
-    paths: ['snip-sync/**', 'Cargo.lock', '.github/workflows/snip-sync-listener-safety.yml']
+    branches: [main, work/snip-sync-main-integration]
+    paths: ['snip-sync/**', 'snip-proto/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/snip-sync-listener-safety.yml']
+  pull_request:
+    branches: [main]
+    paths: ['snip-sync/**', 'snip-proto/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/snip-sync-listener-safety.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   listener-safety:
+    name: Linux daemon qualification
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -16,7 +21,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch as of 2026-11-17
         with:
           toolchain: "1.94"
-      - run: cargo build --locked -p snip-sync --bin snip-sync
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+      - name: Rehearse committed WAL recovery
+        run: python3 -I snip-sync/scripts/test-sqlite-snapshot.py
+      - name: Run database, enrollment, quotas, provisioning, and restore tests
+        run: cargo test --locked -p snip-sync --lib --test operator_enrollment --test recovery_daemon
+      - name: Build daemon for the listener policy smoke
+        run: cargo build --locked -p snip-sync --bin snip-sync
       - name: Verify daemon policy and health on loopback
         run: |
           python3 - <<'PY'
