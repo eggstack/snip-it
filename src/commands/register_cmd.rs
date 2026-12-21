@@ -163,17 +163,7 @@ pub fn join(server: String, runtime: &tokio::runtime::Runtime) -> SnipResult<()>
     use crate::error::SnipError;
     use std::io::{IsTerminal, Read};
 
-    let endpoint = server
-        .parse::<tonic::codegen::http::Uri>()
-        .map_err(|_| SnipError::runtime_error("Invalid sync server URL", None))?;
-    let loopback = endpoint
-        .host()
-        .and_then(|host| host.trim_matches(['[', ']']).parse::<std::net::IpAddr>().ok())
-        .is_some_and(|ip| ip.is_loopback());
-    if endpoint.authority().is_none_or(|a| a.as_str().contains('@'))
-        || !(endpoint.scheme_str() == Some("https")
-            || endpoint.scheme_str() == Some("http") && loopback)
-    {
+    if !join_transport_allowed(&server) {
         return Err(SnipError::runtime_error(
             "Join requires an HTTPS URL (HTTP is only allowed for loopback IPs)",
             None,
@@ -206,14 +196,45 @@ pub fn join(server: String, runtime: &tokio::runtime::Runtime) -> SnipResult<()>
         ..SyncSettings::default()
     };
     runtime
-        .block_on(async { tokio::time::timeout(std::time::Duration::from_secs(15), async {
-            let mut client = crate::sync::SyncClient::create(settings.clone()).await?;
-            client.list_libraries().await?;
-            Ok::<_, SnipError>(())
-        }).await })
+        .block_on(async {
+            tokio::time::timeout(std::time::Duration::from_secs(15), async {
+                let mut client = crate::sync::SyncClient::create(settings.clone()).await?;
+                client.list_libraries().await?;
+                Ok::<_, SnipError>(())
+            })
+            .await
+        })
         .map_err(|_| SnipError::runtime_error("Sync account verification timed out", None))?
         .map_err(|_| SnipError::runtime_error("Sync account verification failed", None))?;
     crate::config::commit_joined_account(&settings)?;
     println!("Joined the existing sync account.");
     Ok(())
+}
+
+fn join_transport_allowed(server: &str) -> bool {
+    let Ok(endpoint) = server.parse::<tonic::codegen::http::Uri>() else {
+        return false;
+    };
+    let loopback = endpoint
+        .host()
+        .and_then(|host| {
+            host.trim_matches(['[', ']'])
+                .parse::<std::net::IpAddr>()
+                .ok()
+        })
+        .is_some_and(|ip| ip.is_loopback());
+    endpoint.authority().is_some_and(|a| !a.as_str().contains('@'))
+        && (endpoint.scheme_str() == Some("https")
+            || endpoint.scheme_str() == Some("http") && loopback)
+}
+
+#[cfg(test)]
+#[test]
+fn join_transport_rejects_cleartext_remote_endpoints_without_network_access() {
+    assert!(!join_transport_allowed("http://192.0.2.4:50051"));
+    assert!(!join_transport_allowed("http://example.test"));
+    assert!(!join_transport_allowed("https://account@example.test"));
+    assert!(join_transport_allowed("https://example.test"));
+    assert!(join_transport_allowed("http://127.0.0.1:50051"));
+    assert!(join_transport_allowed("http://[::1]:50051"));
 }
