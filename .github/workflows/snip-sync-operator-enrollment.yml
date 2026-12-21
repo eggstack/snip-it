@@ -1,7 +1,7 @@
 name: Snip Sync operator enrollment
 on:
   push:
-    branches: [work/snip-sync-operator-enrollment]
+    branches: [work/snip-sync-operator-recovery]
 permissions:
   contents: read
 jobs:
