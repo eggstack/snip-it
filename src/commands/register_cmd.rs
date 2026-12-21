@@ -158,3 +158,59 @@ mod tests {
         assert_eq!(mask_api_key("12345678"), "****");
     }
 }
+
+pub fn join(server: String, runtime: &tokio::runtime::Runtime) -> SnipResult<()> {
+    use crate::error::SnipError;
+    use std::io::{IsTerminal, Read};
+
+    let endpoint = url::Url::parse(&server)
+        .map_err(|_| SnipError::runtime_error("Invalid sync server URL", None))?;
+    let loopback = matches!(endpoint.host(), Some(url::Host::Ipv4(ip)) if ip.is_loopback())
+        || matches!(endpoint.host(), Some(url::Host::Ipv6(ip)) if ip.is_loopback());
+    if !endpoint.username().is_empty()
+        || endpoint.password().is_some()
+        || !(endpoint.scheme() == "https" || endpoint.scheme() == "http" && loopback)
+    {
+        return Err(SnipError::runtime_error(
+            "Join requires an HTTPS URL (HTTP is only allowed for loopback IPs)",
+            None,
+        ));
+    }
+    let stdin = std::io::stdin();
+    if stdin.is_terminal() {
+        return Err(SnipError::runtime_error(
+            "Provide the credential via stdin from a private file, not the terminal",
+            None,
+        ));
+    }
+    let mut input = zeroize::Zeroizing::new(String::new());
+    stdin
+        .lock()
+        .take(128)
+        .read_to_string(&mut input)
+        .map_err(|_| SnipError::runtime_error("Could not read the join credential", None))?;
+    let key = uuid::Uuid::parse_str(input.trim())
+        .map_err(|_| SnipError::runtime_error("Invalid operator-issued credential", None))?;
+    if input.len() == 128 {
+        return Err(SnipError::runtime_error("Invalid operator-issued credential", None));
+    }
+    let settings = SyncSettings {
+        enabled: true,
+        server_url: server,
+        api_key: key.to_string(),
+        device_id: uuid::Uuid::new_v4().to_string(),
+        credential_revision: 1,
+        ..SyncSettings::default()
+    };
+    runtime
+        .block_on(async { tokio::time::timeout(std::time::Duration::from_secs(15), async {
+            let mut client = crate::sync::SyncClient::create(settings.clone()).await?;
+            client.list_libraries().await?;
+            Ok::<_, SnipError>(())
+        }).await })
+        .map_err(|_| SnipError::runtime_error("Sync account verification timed out", None))?
+        .map_err(|_| SnipError::runtime_error("Sync account verification failed", None))?;
+    crate::config::commit_joined_account(&settings)?;
+    println!("Joined the existing sync account.");
+    Ok(())
+}
