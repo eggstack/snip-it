@@ -16,8 +16,17 @@ any output file. Pass the key only through an approved secret delivery and
 storage channel. Restart the daemon under its usual configuration; this
 command does not open public enrollment.
 
-This is an operator path for creating a server account, not a complete
-first-party signup flow. The stock `snp register` creates a new account and
-does not import this credential. Do not paste the key into arguments or
-a plaintext sync config. A supported client import that uses the OS
-keychain is required before this can serve as stock-client hosted onboarding.
+For a fresh client sync profile, transfer the key through an approved secret
+channel, then use the existing-account command (not `snp register`):
+
+```sh
+snp join --server https://sync.example.com < /private/new-account.key
+```
+
+Join checks the account against that endpoint before saving, stores the key
+in a dedicated OS keychain entry, and refuses to overwrite an existing
+`sync.toml`. The keychain is required; there is no plaintext fallback.
+Once verified, securely remove the delivery copy per your policy. A plain
+HTTP endpoint is accepted only on a numeric loopback address for local
+testing. A public service still needs its own signup and credential delivery
+process; this command does not expose an enrollment endpoint.
