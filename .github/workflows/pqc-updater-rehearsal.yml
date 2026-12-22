@@ -1,0 +1,83 @@
+name: Snip-It exact EggFetch PQC rehearsal (not release)
+on:
+  push:
+    branches: [work/pqc-updater-rehearsal]
+    paths: [.github/workflows/pqc-updater-rehearsal.yml]
+permissions:
+  contents: read
+jobs:
+  updater:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: eggstack/eggfetch
+          ref: 4807aa17d3a986ccd43b47821133c9fac01242f2
+          path: upstream
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: "1.94"
+      - name: Install existing Linux build prerequisites
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+      - name: Enable only the candidate PQC feature in this disposable checkout
+        run: |
+          test "$(git -C upstream rev-parse HEAD)" = "4807aa17d3a986ccd43b47821133c9fac01242f2"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("Cargo.toml")
+          s = p.read_text()
+          old = 'eggfetch-core = { version = "=0.4.0", default-features = false, features = ['
+          new = 'eggfetch-core = { path = "upstream/crates/eggfetch-core", default-features = false, features = [\n    "tls-aws-lc-pqc",'
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, new))
+          # Change only the response of the disposable upstream test peer.
+          p = Path("upstream/crates/eggfetch-cli/examples/pqc_release_peer.rs")
+          s = p.read_text()
+          old = r'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok'
+          body = '{"crate":{"max_version":"99.0.0"}}'
+          new = rf'HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n' + body.replace('"', r'\"')
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, new))
+          PY
+          cargo build --bin snp --features test-support
+          cargo tree --locked -e features -i eggfetch-core | tee "$RUNNER_TEMP/features.txt"
+          grep -F 'eggfetch-core feature "tls-aws-lc-pqc"' "$RUNNER_TEMP/features.txt"
+          if grep -F 'eggfetch-core feature "http3"' "$RUNNER_TEMP/features.txt"; then exit 1; fi
+          cargo test --locked --bin snp --features test-support update::tests -- --test-threads=1
+          cargo build --locked --manifest-path upstream/Cargo.toml -p eggfetch-cli --example pqc_release_peer
+      - name: Verify real updater dry-run through private HTTPS peers
+        run: |
+          set -euo pipefail
+          peer="$PWD/upstream/target/debug/examples/pqc_release_peer"
+          exe="$PWD/target/debug/snp"
+          work="$(mktemp -d)"
+          pid=""
+          trap 'if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi; rm -rf "$work"' EXIT
+          for mode in mixed classical; do
+            root="$work/$mode"
+            mkdir -p "$root"
+            "$peer" "$root" "$mode" > "$root/peer.log" 2>&1 &
+            pid=$!
+            for i in $(seq 1 50); do test -s "$root/port" && break; sleep .1; done
+            test -s "$root/port"
+            export SNIP_UPDATE_CRATES_API_URL="https://localhost:$(cat "$root/port")/{crate}"
+            SSL_CERT_FILE="$root/ca.pem" timeout 20 "$exe" update --dry-run > "$root/result.log" 2>&1 || { cat "$root/result.log"; exit 1; }
+            grep -F 'Update available:' "$root/result.log"
+            grep -F 'Dry run: no changes were made.' "$root/result.log"
+            if [ "$mode" = mixed ]; then grep -Fx 'group=X25519MLKEM768' "$root/peer.log"; else grep -Fx 'group=X25519' "$root/peer.log"; fi
+            # Same local cert must not be accepted without its private root.
+            if env -u SSL_CERT_FILE timeout 20 "$exe" update --dry-run > "$root/rejected.log" 2>&1; then
+              echo 'Untrusted local peer was accepted'; exit 1
+            fi
+            grep -Ei 'certificate|trust|issuer' "$root/rejected.log"
+            kill "$pid"
+            wait "$pid" || true
+            pid=""
+          done
