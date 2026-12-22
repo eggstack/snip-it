@@ -30,7 +30,7 @@ pub struct RegisterArgs {
 }
 ```
 
-`snp register` (alias `reg`) — `src/main.rs:143-145`, dispatched at
+`snp register` (alias `reg`) — `src/main.rs:144-146`, dispatched at
 `src/main.rs:763-765`.
 
 | Flag | Type | Default | Behavior |
@@ -61,7 +61,7 @@ group).
 3. **Register** — `runtime.block_on(SyncClient::register(server_url))`
    (`:40`). The client opens a TLS channel (a transport failure becomes
    `sync_failure(ConnectFailed)`) and issues the `Register` RPC **once**
-   (`src/sync.rs:1070-1080`). The RPC is deliberately **not** retried: the
+   (`src/sync.rs:1068-1078`). The RPC is deliberately **not** retried: the
    server mints a fresh account and a fresh API key on every call and
    discards the request body, so there is no idempotency key to
    deduplicate on — a retry after a lost response would leave a second,
@@ -73,7 +73,7 @@ group).
    `api_key`, `device_id`, and
    `credential_revision = previous + 1` (the previous value is carried
    over from the loaded settings, so the counter advances on every
-   registration), then `save_sync_settings` (`:49-52`). A save failure is
+   registration), then `save_sync_settings` (`src/commands/register_cmd.rs:71-74`). A save failure is
    printed to stderr and propagated. Because the struct is rebuilt from
    `default()`, **no prior field survives** — a re-registration resets
    `sync_direction`, `auto_sync`, the debounce/max-delay/timeout values,
@@ -108,12 +108,12 @@ headerless legacy config parses cleanly with an empty key. Checking only
 retry/backoff ladder on requests that can only ever come back
 `Unauthenticated`.
 
-`require_api_key` is called by: `list_libraries` (`src/sync.rs:1080`),
-`create_library` (`:1016`), `list_premade_libraries` (`:1051`),
-`get_premade_library` (`:1083`), and `search_premade_libraries`
-(`:1127`).
+`require_api_key` is called by: `list_libraries` (`src/sync.rs:1160`),
+`create_library` (`:1229`), `list_premade_libraries` (`:1309`),
+`get_premade_library` (`:1341`), and `search_premade_libraries`
+(`:1125`).
 
-The underlying `add_api_key_metadata` (`src/sync.rs:306-314`) no longer
+The underlying `add_api_key_metadata` (`src/sync.rs:332-350`) no longer
 asserts — it logs `refusing to attach an empty API key to a sync request`
 and returns without attaching a header:
 
@@ -149,7 +149,7 @@ for the `Register` RPC. `RUNTIME` is the global `LazyLock` runtime in
 
 Startup policy: `Commands::Register(_)` uses
 `StartupRecoveryPolicy::SuppressExplicitSync` and
-`StartupServices::Logging` (`src/main.rs:1007-1009`) — a registration does
+`StartupServices::Logging` (`src/main.rs:1004-1006`) — a registration does
 not reschedule pending auto-sync work.
 
 ## Auto-sync trigger
@@ -161,7 +161,7 @@ with their stored IDs.
 ## Error / exit mapping
 
 `SnipResult<()>` — every `Err` becomes `error: <message>` on stderr and
-exit **1** (`src/main.rs:1063-1069`).
+exit **1** (`src/main.rs:1057-1062`).
 
 | Situation | Result |
 |-----------|--------|
@@ -182,13 +182,13 @@ rejects unknown flags before the handler runs.
 
 ## Keychain and settings persistence
 
-`save_sync_settings` (`src/config/sync_settings.rs:464`) writes
+`save_sync_settings` (`src/config/sync_settings.rs:529`) writes
 `sync.toml` with a CRC32 integrity header and `0600` permissions, and
 upserts the API key into the OS keychain (`keyring`). In a production build
 the keychain is not optional: when it is unavailable the save is **refused**
 rather than falling back to plaintext. The `SNP_ALLOW_PLAINTEXT_API_KEY` seam
 that permits plaintext is compiled in only under `test-support`. `migrate_plaintext_api_key`
-(`src/config/sync_settings.rs:353-391`) migrates a plaintext key to the
+(`src/config/sync_settings.rs:418`) migrates a plaintext key to the
 keychain on load and replaces it with the `@keychain` marker.
 
 Keep `keyring = "4"` with its default features — keyring 4's `default` is `v1`,
@@ -209,11 +209,11 @@ in tests requires `unsafe` (edition 2024).
 |------|------|
 | `src/commands/register_cmd.rs` | `RegisterArgs` + the `run` handler |
 | `src/main.rs:143-145`, `:726-728` | Clap wiring and dispatch |
-| `src/sync.rs:1047-1076` | `SyncClient::register` — TLS channel + `Register` RPC |
-| `src/sync.rs:900-908` | `require_api_key` — typed missing-key error |
-| `src/sync.rs:306-314` | `add_api_key_metadata` — refuses an empty key |
+| `src/sync.rs:1045-1074` | `SyncClient::register` — TLS channel + `Register` RPC |
+| `src/sync.rs:979-987` | `require_api_key` — typed missing-key error |
+| `src/sync.rs:332-350` | `add_api_key_metadata` — refuses an empty key |
 | `src/config/sync_settings.rs` | `SyncSettings`, `save`/`load`, keychain migration, `DEFAULT_SERVER_URL` |
-| `src/utils/config.rs:220` | `get_sync_config_path` (re-exported as `config::get_sync_config_path`) |
+| `src/utils/config.rs:218` | `get_sync_config_path` (re-exported as `config::get_sync_config_path`) |
 | `src/error.rs` | `SnipError` — carries no credentials |
 
 ## Invariants

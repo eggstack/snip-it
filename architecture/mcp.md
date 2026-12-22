@@ -18,8 +18,8 @@ can run a snippet), library mutation, the user-facing protocol contract
 
 **Sources**: `src/mcp/mod.rs` (28 lines), `src/mcp/protocol.rs` (479),
 `src/mcp/tools.rs` (297), `src/mcp/client_install.rs` (269).
-CLI wiring: `McpCommands` (`src/main.rs:267`), classified `SuppressReadOnly` +
-`Minimal` (`src/main.rs:949`).
+CLI wiring: `McpCommands` (`src/main.rs:275`), classified `SuppressReadOnly` +
+`Minimal` (`src/main.rs:967-982`).
 
 ## Module Map
 
@@ -145,7 +145,7 @@ Constants at `src/mcp/protocol.rs:17-21`.
 **File**: `src/mcp/tools.rs` — thin JSON adapters over the canonical
 `crate::selector` layer, so MCP cannot drift from `snp get` / `snp list`.
 All three take an optional `library` (name or `all`); unknown names surface as
-MCP `invalid_params` (`src/mcp/tools.rs:243-250`). Deleted snippets are always
+MCP `invalid_params` (`src/mcp/tools.rs:277-279`). Deleted snippets are always
 filtered out (`src/mcp/tools.rs:65`; `snippets_search` filters them inside the
 shared match primitive — `src/selector.rs:221`, `:228-230` — and the selector
 also excludes them at `src/selector.rs:406`).
@@ -220,7 +220,7 @@ The exact schemas returned by `tools/list` (`src/mcp/protocol.rs:250-302`):
 - Builds `SearchFields::with_output()` / `SearchFields::fuzzy_default()`
   (`src/mcp/tools.rs:79-83`) and scores via the shared match primitive
   `selector::score_fuzzy_matches` (`src/mcp/tools.rs:91`), then ranks with
-  `rank_snippets(..., SnippetSort::Relevance)` (`src/mcp/tools.rs:101-110`) —
+  `rank_snippets(..., SnippetSort::Relevance)` (`src/mcp/tools.rs:107-116`) —
   the same ranking path as the CLI.
 - Because the match comes from the shared primitive, MCP cannot drift from
   `snp get --query` / `snp list --filter` on *which* snippets a query
@@ -242,7 +242,7 @@ The exact schemas returned by `tools/list` (`src/mcp/protocol.rs:250-302`):
   (`src/mcp/tools.rs:121-134`). The schema's `oneOf` is the client-side mirror
   of the same rule.
 - Builds a `SnippetSelector` with `ResolutionPolicy::All` and the library scope
-  from `LibraryScope::from_filter_arg()` (`src/mcp/tools.rs:135-137`), then
+  from `LibraryScope::from_filter_arg()` (`src/mcp/tools.rs:136-138`), then
   resolves through `resolve_selector_readonly()` (`src/mcp/tools.rs:150`).
 - `ResolutionPolicy::All` yields `SelectionResult::Many` for ambiguity so MCP
   can report structured `ambiguous` with match identities — it never prompts
@@ -290,9 +290,9 @@ These are enforced by construction, not by convention:
   `OpenOptions`. Snippets are read through `crate::library::load_library()`,
   which parses and returns; it never writes.
 - **No recovery / no migration.** The read path uses the **side-effect-free**
-  resolver: `resolve_selector_readonly()` (`src/selector.rs:678`) and
-  `library::readonly_library_sources()` (`src/library/manager.rs:932`), never
-  `resolve_selector()` (`src/selector.rs:736`), which calls
+  resolver: `resolve_selector_readonly()` (`src/selector.rs:674`) and
+  `library::readonly_library_sources()` (`src/library/manager.rs:930`), never
+  `resolve_selector()` (`src/selector.rs:732`), which calls
   `LibraryManager::ensure_library_mode()` and can migrate a legacy
   single-file checkout, create `libraries/`, copy the legacy file, write
   `libraries.toml`, and bump the generation. MCP never calls the mutating
@@ -306,7 +306,7 @@ These are enforced by construction, not by convention:
   returns `NotFound` / `One` / `Many` / `Ambiguous` as data; there is no TUI,
   no stdin prompt, and no auto-expand of variables.
 - **No background work.** `snp mcp …` is classified `SuppressReadOnly` +
-  `Minimal` (`src/main.rs:949`), so no auto-sync worker is spawned, no network
+  `Minimal` (`src/main.rs:967-982`), so no auto-sync worker is spawned, no network
   connection is opened, and no recovery runs at startup.
 
 ## Search Parity
@@ -318,8 +318,8 @@ snippets a query selects*. MCP cannot drift from the CLI on either axis.
 
 | Surface | Entry point | Fields |
 |---------|-------------|--------|
-| `snp get --query` | `SnippetSelector::resolve` → `score_fuzzy_matches(..., SearchFields::fuzzy_default())` (`src/selector.rs:461-462`) | description + command + tags |
-| `snp list --filter` | `src/commands/list_cmd.rs:107-108` with `SearchFields::with_output()` / `fuzzy_default()` (`src/commands/list_cmd.rs:92-96`) | description + command + tags (+ output/notes with `--search-output`) |
+| `snp get --query` | `SnippetSelector::resolve` → `score_fuzzy_matches(..., SearchFields::fuzzy_default())` (`src/selector.rs:117-119`) | description + command + tags |
+| `snp list --filter` | `src/commands/list_cmd.rs:93-94` with `SearchFields::with_output()` / `fuzzy_default()` (`src/commands/list_cmd.rs:95-99`) | description + command + tags (+ output/notes with `--search-output`) |
 | MCP `snippets_search` | `src/mcp/tools.rs:91` with the same two constructors | description + command + tags (+ output/notes with `search_output: true`) |
 
 - `description` and `command` always participate.
@@ -345,8 +345,8 @@ across more than one library:
 
 | MCP surface | Family | Cross-library order |
 |---|---|---|
-| `snippets_search` | merged-set — the libraries are merged first, then the merged set is scored | global relevance (`rank_snippets` under `SnippetSort::Relevance`, `src/mcp/tools.rs:101-110`) |
-| `snippet_get` | selector family — resolves per library, then aggregates | library name → description → snippet ID (`selector::sort_matches`, `src/selector.rs:574-582`) |
+| `snippets_search` | merged-set — the libraries are merged first, then the merged set is scored | global relevance (`rank_snippets` under `SnippetSort::Relevance`, `src/mcp/tools.rs:107-116`) |
+| `snippet_get` | selector family — resolves per library, then aggregates | library name → description → snippet ID (`selector::sort_matches`, `src/selector.rs:570-578`) |
 
 Within a **single** library the two orders coincide. `snp list --filter`
 shares MCP's merged-set family; `snp get --query` shares MCP's selector
@@ -368,14 +368,14 @@ through the normal library loader (`tests/mcp_integration.rs:309-331`).
 ## `snippet_get` Identity Contract
 
 Mirrors `snp get` exactly (`src/mcp/tools.rs:119-196`; matching rules at
-`src/selector.rs:397-493`):
+`src/selector.rs:397-489`):
 
 - `id` — exact match, **case-sensitive** (`s.id == id.as_str()`,
-  `src/selector.rs:412`).
+  `src/selector.rs:411`).
 - `description` — exact match, case-insensitive
-  (`eq_ignore_ascii_case`, `src/selector.rs:443`), must be unique in scope.
+  (`eq_ignore_ascii_case`, `src/selector.rs:441`), must be unique in scope.
 - `command` — exact match, case-insensitive (`eq_ignore_ascii_case`,
-  `src/selector.rs:452`), must be unique in scope.
+  `src/selector.rs:449`), must be unique in scope.
 - Exactly one of the three must be supplied (`oneOf` in the input schema,
   `src/mcp/protocol.rs:292-296`, enforced again in `tools::get`).
 - Zero matches → `not_found`; multiple → `ambiguous` with identities.
@@ -418,17 +418,17 @@ Mirrors `snp get` exactly (`src/mcp/tools.rs:119-196`; matching rules at
 
 ## CLI Surface
 
-`McpCommands` (`src/main.rs:267`) exposes three subcommands, all classified
-`SuppressReadOnly` + `Minimal` (`src/main.rs:949`) so agent reads never spawn
+`McpCommands` (`src/main.rs:275`) exposes three subcommands, all classified
+`SuppressReadOnly` + `Minimal` (`src/main.rs:967-982`) so agent reads never spawn
 workers, open network connections, or create log/config state:
 
 - `snp mcp serve` — run the stdio server until EOF (`mcp::serve()`,
-  `src/mcp/mod.rs:14`, `src/main.rs:868`).
+  `src/mcp/mod.rs:14`, `src/main.rs:887`).
 - `snp mcp instructions <client>` — print the absolute-path setup block for one
-  of the six supported clients (`src/main.rs:869`).
+  of the six supported clients (`src/main.rs:888`).
 - `snp mcp install <client>` — invoke the official noninteractive registration
   when one exists, else print manual setup without changing anything
-  (`src/main.rs:870`).
+  (`src/main.rs:889`).
 
 ## Tests
 
@@ -455,9 +455,9 @@ discards oversized lines).
 - `src/mcp/client_install.rs` — `McpClient`, official-CLI gate, manual setup blocks
 - `src/selector.rs:142` — `searchable_text`, the shared search contract
 - `src/selector.rs:209` — `score_fuzzy_matches`, the shared match primitive
-- `src/selector.rs:678` — `resolve_selector_readonly`, the side-effect-free resolver MCP must use
-- `src/library/manager.rs:932` — `readonly_library_sources`, the read-only library resolver
-- `src/main.rs:267` — `McpCommands`; `src/main.rs:949` — read-only service classification
+- `src/selector.rs:674` — `resolve_selector_readonly`, the side-effect-free resolver MCP must use
+- `src/library/manager.rs:930` — `readonly_library_sources`, the read-only library resolver
+- `src/main.rs:275` — `McpCommands`; `src/main.rs:967-982` — read-only service classification
 - `tests/mcp_integration.rs` — end-to-end protocol contract
 
 ## Invariants
@@ -480,9 +480,9 @@ discards oversized lines).
 ## Gotchas
 
 - **The read-only resolver is a hard requirement, not a preference.**
-  `resolve_selector()` (`src/selector.rs:736`) calls `ensure_library_mode()`,
+  `resolve_selector()` (`src/selector.rs:732`) calls `ensure_library_mode()`,
   which migrates a legacy single-file checkout and rewrites metadata. MCP uses
-  `resolve_selector_readonly()` (`src/selector.rs:678`) instead. Swapping them
+  `resolve_selector_readonly()` (`src/selector.rs:674`) instead. Swapping them
   reintroduces recovery side effects into an agent-facing read path.
 - **`readonly_library_sources` avoids *library* migration, not *every* write.**
   `LibraryManager::new()` (`src/library/manager.rs:43`) can still move a legacy
@@ -503,7 +503,7 @@ discards oversized lines).
   see [Search Parity](#search-parity).
 - **`snp search --library all` errors by design** while `snp get --library all`,
   `snp list --library all`, and MCP's `library: "all"` work; `all` is a
-  reserved library name (`src/library/model.rs:247`).
+  reserved library name (`src/library/model.rs:284-289`).
 
 ---
 

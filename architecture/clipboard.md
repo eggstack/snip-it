@@ -34,8 +34,8 @@ must take; only two call sites bypass it (see
 
 | Target | Dependency | Location |
 |--------|------------|----------|
-| `cfg(windows)` | `clipboard-win = "5.4"` | `Cargo.toml:98` |
-| `cfg(not(windows))` (macOS + Linux) | `arboard = { version = "3", default-features = false }` | `Cargo.toml:102` |
+| `cfg(windows)` | `clipboard-win = "5.4"` | `Cargo.toml:123` |
+| `cfg(not(windows))` (macOS + Linux) | `arboard = { version = "3", default-features = false }` | `Cargo.toml:127` |
 
 `default-features = false` on `arboard` is load-bearing. arboard's default
 feature set is `["image-data"]`, and the optional `wayland-data-control`
@@ -56,7 +56,7 @@ neither.
 
 | Platform | Write path | Notes |
 |----------|------------|-------|
-| Windows | `clipboard_win::set_clipboard(formats::Unicode, &text)` — `src/clipboard.rs:180` | Opens the clipboard with 10 attempts (`clipboard-win` `lib.rs:234`), yielding via `Sleep(0)` between attempts |
+| Windows | `clipboard_win::set_clipboard(formats::Unicode, &text)` — `src/clipboard.rs:180` | Opens the clipboard with 10 attempts (`clipboard-win` `src/clipboard.rs:180`), yielding via `Sleep(0)` between attempts |
 | macOS | `arboard::Clipboard::new()` + `set_text` — `src/clipboard.rs:199-207` | NSPasteboard; content persists in the system pasteboard after the process exits |
 | Linux | `arboard::Clipboard::new()` + `set_text` — `src/clipboard.rs:199-207` | X11 selection only (see above) |
 
@@ -105,9 +105,9 @@ pub fn copy_to_clipboard_auto(text: &str) -> SnipResult<()> {
 
 `copy_to_clipboard_with_auto_clear` (`src/clipboard.rs:155`) performs the copy
 first and only then schedules the clear, so a failed copy never arms a timer
-(`:159-162`). The delay comes from `clipboard_auto_clear_seconds` in the sync
+(`src/clipboard.rs:155-162`). The delay comes from `clipboard_auto_clear_seconds` in the sync
 settings (`src/config/sync_settings.rs:124`, `Option<u32>`, `None` by default
-at `:407`), so **auto-clear is off unless the user configures it**.
+at `:472`), so **auto-clear is off unless the user configures it**.
 
 Still no audit entry and no usage-index update — this is the raw OS layer.
 
@@ -129,16 +129,16 @@ pub(crate) fn copy_to_clipboard(snippet: &Snippet, final_command: &str) -> SnipR
 
 Three effects, in this order: the OS write, the audit row, the usage-index
 bump. Variable expansion happens **before** the call — `process_snippet`
-(`src/commands/clip_cmd.rs:51-61`), `run_exact` (`:83-88`), and
+(`src/commands/clip_cmd.rs:51-65`), `run_exact` (`:68-96`), and
 `snp run --copy` (`src/commands/run_cmd.rs:202`) all expand first and pass
-the final string in. The audit failure propagates (`?` at `:42`); the usage
-save is best-effort and only logged at debug level (`:45-47`).
+the final string in. The audit failure propagates (`?` at `src/commands/clip_cmd.rs:42`); the usage
+save is best-effort and only logged at debug level (`src/commands/clip_cmd.rs:45-47`).
 
 Callers of the funnel:
 
 | Caller | Location | Notes |
 |--------|----------|-------|
-| `clip_cmd::run` | `src/commands/clip_cmd.rs:99` | TUI selection → `process_snippet` (`:61`) |
+| `clip_cmd::run` | `src/commands/clip_cmd.rs:99` | TUI selection → `process_snippet` (`:51`) |
 | `clip_cmd::run_exact` | `src/commands/clip_cmd.rs:68` | `--id` / `--description-exact` / `--command-exact`; copy at `:88`, then optional post-clip explicit sync (`:89-94`) |
 | `run_cmd::process_snippet` | `src/commands/run_cmd.rs:201-202` | `snp run --copy` |
 
@@ -185,7 +185,7 @@ pub fn schedule_clipboard_clear(seconds: u32) {
 
 - **Zero is a no-op** (`:76-78`).
 - **Generation counter** (`src/clipboard.rs:24`): every scheduled clear bumps
-  `CLIPBOARD_GENERATION` (`:80`); the thread only clears if its own
+  `CLIPBOARD_GENERATION` (`:24`); the thread only clears if its own
   generation is still current (`:84`). A newer copy therefore cancels a
   pending clear — the stale clear never wipes fresh content.
 - **Detached thread** (`:82`): the handle is dropped immediately, so the
@@ -202,7 +202,7 @@ subcommand). A short-lived `snp clip` exits before the timer fires.
 
 ## Audit interaction
 
-`log_clipboard_operation(operation, success)` (`src/logging.rs:356-362`)
+`log_clipboard_operation(operation, success)` (`src/logging.rs:354-361`)
 records **debug** on success and **warn** on failure. It logs the operation
 name and a boolean only — never the copied text.
 
@@ -230,7 +230,7 @@ they are **not** symmetric.
 
 ### TUI visual-range multi-select
 
-`src/ui/mod.rs:1733`:
+`src/ui/mod.rs:1724`:
 
 ```rust
 // src/ui/mod.rs:1726-1733
@@ -246,24 +246,24 @@ match clipboard::copy_to_clipboard_auto(&copy_text) {
 
 - The copied payload is the **commands** of the range (the raw
   `snippet.command` strings, escape-stripped by
-  `strip_escape_sequences`, `src/utils/variables.rs:61`), joined with `\n`
-  (`:1641`) — **not** the expanded snippet text and **not** the descriptions.
+  `strip_escape_sequences`, `src/utils/variables.rs:63`), joined with `\n`
+  (`src/ui/mod.rs:1722`) — **not** the expanded snippet text and **not** the descriptions.
 - **Audit covers only the first row of the range**: `filtered.get(start)`
-  (`:1657`) is the only snippet passed to `crate::logging::audit_log("copy",
-  ...)` (`:1660-1664`). A 10-row copy produces one audit row.
+  (`:1655`) is the only snippet passed to `crate::logging::audit_log("copy",
+  ...)` (`:1658-1662`). A 10-row copy produces one audit row.
 - **No usage-index update** — `UsageIndex::record_use` is only reached
   through `clip_cmd::copy_to_clipboard`.
 - A copy failure is surfaced in the TUI status line and logged at warn level
-  (`:1650-1654`); the audit row is still written afterwards (`:1657-1668`),
+  (`:1648-1652`); the audit row is still written afterwards (`:1655-1666`),
   so a failed copy can still produce an audit entry.
-- The TUI then returns `SnippetSelection::Copied` (`:1671`), which
+- The TUI then returns `SnippetSelection::Copied` (`src/ui/mod.rs:1752`), which
   `run_snippet_selection` treats as "selected and processed"
-  (`src/commands/mod.rs:556-559`) — so `clip_cmd::process_snippet` never
+  (`src/commands/mod.rs:635-638`) — so `clip_cmd::process_snippet` never
   runs for this path either.
 
 ### `snp cron` prompt
 
-`src/commands/cron_cmd.rs:89`:
+`src/commands/cron_cmd.rs:88`:
 
 ```rust
 // src/commands/cron_cmd.rs:88-92
@@ -278,15 +278,15 @@ if io::stdin().read_line(&mut input).is_ok() && input.trim().to_lowercase() == "
 - Copies the generated crontab entry.
 - **No audit log at all** and no usage-index update — there is no snippet
   involved.
-- A failure is printed to stderr (`:91`); no `tracing` event is emitted.
+- A failure is printed to stderr (`:90`); no `tracing` event is emitted.
 
 ## Error model
 
 Every failure is `SnipError::clipboard_error(operation, detail)`
-(`src/error.rs:280-285`), producing the variant
+(`src/error.rs:305`), producing the variant
 `SnipError::Clipboard { operation: String, message: String }`
-(`src/error.rs:130`), rendered as `Clipboard error during {operation}:
-{message}` (`src/error.rs:178-180`).
+(`src/error.rs:136`), rendered as `Clipboard error during {operation}:
+{message}` (`src/error.rs:197-198`).
 
 | Case | `operation` | `message` | Location |
 |------|-------------|-----------|----------|
@@ -296,7 +296,7 @@ Every failure is `SnipError::clipboard_error(operation, detail)`
 | Clear fails (arboard) | `"clear clipboard"` | underlying arboard error | `src/clipboard.rs:105` |
 | Clear context creation fails (arboard) | `"create clipboard context for clear"` | underlying arboard error | `src/clipboard.rs:102` |
 | Clear fails (Windows) | `"clear clipboard"` | underlying `clipboard-win` error | `src/clipboard.rs:96` |
-| Exceeds `SNP_CLIPBOARD_TIMEOUT` | `"copy"` or `"clear"` | `"clipboard operation timed out after N seconds"` | `src/clipboard.rs:136-142` |
+| Exceeds `SNP_CLIPBOARD_TIMEOUT` | `"copy"` or `"clear"` | `"clipboard operation timed out after N seconds"` | `src/clipboard.rs:63-69` |
 | Worker channel drops | `"copy"` or `"clear"` | `"clipboard operation channel closed unexpectedly"` | `src/clipboard.rs:144-147` |
 
 Timeouts additionally emit a `tracing::warn` naming the operation and the
@@ -304,16 +304,16 @@ timeout in seconds (`src/clipboard.rs:131-135`).
 
 ## Settings cache
 
-`CACHED_CLIPBOARD_SETTINGS` (`src/clipboard.rs:32-33`) memoizes
+`CACHED_CLIPBOARD_SETTINGS` (`src/clipboard.rs:32-53`) memoizes
 `clipboard_auto_clear_seconds` so every copy avoids a settings read.
 `get_clipboard_auto_clear_seconds` (`:35-53`) fills it from
 `crate::config::get_sync_settings()` (`:44`); `invalidate_clipboard_settings_cache`
 (`:55-60`) clears it. The only invalidator is
-`save_sync_settings()` (`src/config/sync_settings.rs:501`) — so a settings
+`save_sync_settings()` (`src/config/sync_settings.rs:529`) — so a settings
 change made by another process is not observed until the next write.
 
 Poisoned-mutex guards (`unwrap_or_else(|e| e.into_inner())`, `:39`, `:48`,
-`:57`) keep a panicked holder from wedging future copies.
+`:58`) keep a panicked holder from wedging future copies.
 
 ## Platform edge cases
 
@@ -353,7 +353,7 @@ dropped, which does not happen on an abrupt exit). For snip-it this means:
 ### Windows clipboard contention
 
 `clipboard_win::set_clipboard` opens the clipboard with 10 attempts
-(`clipboard-win` `lib.rs:234`, `new_attempts` at `lib.rs:148-161`), yielding
+(the `clipboard-win` crate's `new_attempts`), yielding
 between attempts. If another process holds the clipboard open, the call can
 still fail with an `OpenClipboard` error, which snip-it maps to
 `SnipError::clipboard_error("set text", ...)` (`src/clipboard.rs:182`).
@@ -393,14 +393,14 @@ bumps the usage index — i.e. that the copy went through
 |------|---------|
 | `src/clipboard.rs` (260 lines) | Platform backends, timeout guard, auto-clear, settings cache |
 | `src/commands/clip_cmd.rs:40` | `copy_to_clipboard()` — the sanctioned side-effect funnel |
-| `src/ui/mod.rs:1726-1763` | TUI visual-range multi-select — direct `copy_to_clipboard_auto` call |
-| `src/commands/cron_cmd.rs:89` | `snp cron` prompt — direct `copy_to_clipboard_auto` call, no audit |
+| `src/ui/mod.rs:1723-1760` | TUI visual-range multi-select — direct `copy_to_clipboard_auto` call |
+| `src/commands/cron_cmd.rs:88` | `snp cron` prompt — direct `copy_to_clipboard_auto` call, no audit |
 | `src/commands/run_cmd.rs:194-207` | `snp run --copy` — goes through the funnel |
-| `src/error.rs:130`, `:280` | `SnipError::Clipboard` variant and constructor |
-| `src/logging.rs:356` | `log_clipboard_operation` — op name + success flag only |
-| `src/config/sync_settings.rs:124`, `:493` | `clipboard_auto_clear_seconds` and its cache invalidator |
-| `src/utils/variables.rs:61` | `strip_escape_sequences` — applied to TUI batch copies |
-| `Cargo.toml:98-103` | Target-gated `clipboard-win` / `arboard` dependencies |
+| `src/error.rs:136`, `:305` | `SnipError::Clipboard` variant and constructor |
+| `src/logging.rs:354` | `log_clipboard_operation` — op name + success flag only |
+| `src/config/sync_settings.rs:124`, `src/clipboard.rs:55` | `clipboard_auto_clear_seconds` and its cache invalidator |
+| `src/utils/variables.rs:63` | `strip_escape_sequences` — applied to TUI batch copies |
+| `Cargo.toml:122-127` | Target-gated `clipboard-win` / `arboard` dependencies |
 
 ## Invariants
 
@@ -409,10 +409,10 @@ bumps the usage index — i.e. that the copy went through
    one that writes the audit row and bumps the usage index.
 2. **Exactly two bypasses, with deliberately different audit behaviour.**
    The TUI visual-range copy audits only the first row
-   (`src/ui/mod.rs:1748`); the `snp cron` prompt audits nothing
-   (`src/commands/cron_cmd.rs:89`).
+   (`src/ui/mod.rs:1739`); the `snp cron` prompt audits nothing
+   (`src/commands/cron_cmd.rs:88`).
 3. **Clipboard content is never logged.** Only operation names and success
-   flags reach `tracing` (`src/logging.rs:356-362`).
+   flags reach `tracing` (`src/logging.rs:354-361`).
 4. **The generation counter prevents a stale auto-clear from wiping a newer
    copy** (`src/clipboard.rs:24`, `:80`, `:84`).
 5. **The auto-clear is best-effort.** It runs on a detached thread and is
@@ -432,24 +432,24 @@ bumps the usage index — i.e. that the copy went through
   *auto-clear*; it adds no audit row and no usage-index update.
 - **The TUI visual-range copy pastes commands, not descriptions.** The
   payload is `strip_escape_sequences(command)` joined with `\n`
-  (`src/ui/mod.rs:1730-1732`). A reader expecting descriptions will get
+  (`src/ui/mod.rs:1721-1723`). A reader expecting descriptions will get
   shell text.
 - **A multi-row TUI copy produces exactly one audit row.** `filtered.get(start)`
-  (`src/ui/mod.rs:1748`) is the only audited snippet; the remaining rows are
+  (`src/ui/mod.rs:1739`) is the only audited snippet; the remaining rows are
   invisible to the audit trail.
 - **A failed TUI copy can still be audited.** The audit write at
-  `src/ui/mod.rs:1751` happens after the copy result is handled, so the
+  `src/ui/mod.rs:1742` happens after the copy result is handled, so the
   status line can say "Copy failed" while `audit.log` records a `copy`.
 - **The auto-clear never fires for one-shot CLI commands.** `snp clip` exits
   before the timer; only the long-running TUI benefits.
 - **Auto-clear is off by default.** `clipboard_auto_clear_seconds` is
-  `None` unless the user sets it (`src/config/sync_settings.rs:407`).
+  `None` unless the user sets it (`src/config/sync_settings.rs:472`).
 - **This build has no Wayland support.** `arboard` is pulled with
-  `default-features = false` (`Cargo.toml:102`), which disables
+  `default-features = false` (`Cargo.toml:127`), which disables
   `wayland-data-control`; the Linux backend is X11-only.
 - **The settings cache is invalidated only by `save_sync_settings`.** An
   external edit to the config file is not picked up until the next in-process
-  settings write (`src/config/sync_settings.rs:501`).
+  settings write (`src/config/sync_settings.rs:529`).
 - **`SNP_CLIPBOARD_TIMEOUT` is parsed as `u64` seconds.** A malformed or
   negative value silently falls back to 5 seconds
   (`src/clipboard.rs:62-68`).

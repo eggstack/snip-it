@@ -71,7 +71,7 @@
 ### 13. Transaction journals for multi-file ops
 - Use free functions in `transaction.rs` (`begin_transaction` / `advance_to_*` / `commit_transaction`) for any operation touching 2+ files — there is no `Transaction::begin()` API
 - Journals live as `txn-<uuid>.toml` files in `<config>/.transaction/`
-- Gate every local mutation on `gate_mutation_on_interrupted_transactions(sync_state_dir, transaction_dir)` (`src/transaction.rs:2510`): one *actionable* journal = auto-recover (rollback, finalize committed-local, resume cleanup), multiple actionable = refuse and direct to `snp repair`. Corrupt journals and `Failed`-state journals refuse even when only one journal exists. `check_interrupted_transactions` is a scan helper, not the gate
+- Gate every local mutation on `gate_mutation_on_interrupted_transactions(sync_state_dir, transaction_dir)` (`src/transaction.rs:2134`): one *actionable* journal = auto-recover (rollback, finalize committed-local, resume cleanup), multiple actionable = refuse and direct to `snp repair`. Corrupt journals and `Failed`-state journals refuse even when only one journal exists. `check_interrupted_transactions` is a scan helper, not the gate
 - Never schedule sync before local transaction is consistent
 
 ### 14. Schema versioning for migrations

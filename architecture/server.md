@@ -77,7 +77,7 @@ No Axum, no Tower-HTTP, no generic router/middleware.
 - [Metrics](#metrics)
 - [TLS and certificate management](#tls-and-certificate-management)
 - [Configuration](#configuration)
-- [Self-update and the Plan 017 size gate](#self-update-and-the-plan-017-size-gate)
+- [Self-update and the size gate](#self-update-and-the-size-gate)
 - [Key Files](#key-files)
 - [Security properties](#security-properties)
 - [Invariants and Gotchas](#invariants-and-gotchas)
@@ -95,7 +95,7 @@ gRPC handler code lives in `lib.rs`. `main.rs` is CLI dispatch plus
 | `http.rs` | Concrete two-route EggServe leaf service (`/health`, `/metrics`), `CorsPolicy`, Basic-auth check, security headers |
 | `orchestration.rs` | Production `run_eggserve_services_until_shutdown`, `ServiceShutdownOutcome`, `ServiceResult`, `ensure_clean_requested_shutdown` |
 | `startup.rs` | Fail-closed transport policy, supervisor records (systemd/launchd/cron/Task Scheduler), health probe, managed restart, update lifecycle |
-| `update.rs` | Binary-first self-update via external `curl` (Plan 017 size gate, see below); checksums, identity check, Windows self-replace helper |
+| `update.rs` | Binary-first self-update via external `curl` (size gate, see below); checksums, identity check, Windows self-replace helper |
 | `db.rs` | SQLite schema, Argon2id auth, snippet/library CRUD, plaintext migration, `UpsertOutcome` classification |
 | `bootstrap.rs` | `ensure_layout()` dirs + `ensure_config_file()` from `config.toml` template (`create_new`, `0o600` on Unix) |
 | `server_lock.rs` | Kernel-backed singleton (`flock` / `LockFileEx`), diagnostic identity metadata, `Busy` vs `Io` vs `UnsupportedPlatform` |
@@ -128,11 +128,11 @@ gRPC handler code lives in `lib.rs`. `main.rs` is CLI dispatch plus
    loopback. A non-loopback plaintext bind is refused, not warned about.
 3. `bootstrap::ensure_layout()` + `ensure_config_file()` create the
    directory layout and the default `config.toml` if it is missing.
-4. `Config::load()` (`snip-sync/src/lib.rs:359`) is **fail-closed**: a
+4. `Config::load()` (`snip-sync/src/lib.rs:420`) is **fail-closed**: a
    present-but-malformed or unreadable `config.toml` aborts startup with
    the path in the error; compiled defaults apply only when the file is
-   absent (`snip-sync/src/lib.rs:368-395`). Every resolved value is then
-   range-checked by `Config::validate()` (`snip-sync/src/lib.rs:499-599`),
+   absent (`snip-sync/src/lib.rs:449`). Every resolved value is then
+   range-checked by `Config::validate()` (`snip-sync/src/lib.rs:590-697`),
    which rejects zero ports, zero DB connections, zero timeouts, zero
    message size, zero field limits, and a zero rate limit.
 
@@ -216,13 +216,13 @@ at shutdown time on every run
 - **Outcome**: `ServiceShutdownOutcome { requested, forced, grpc_result,
   http_result }` with `ServiceResult::{Clean, ServiceError, Panic,
   Cancelled}`. `serve_inner` calls `ensure_clean_requested_shutdown()`
-  (`snip-sync/src/main.rs:354`,
+  (`snip-sync/src/main.rs:381`,
   `snip-sync/src/orchestration.rs:124-134`): `Ok(())` only for
   requested + unforced + dual-clean; anything else (forced drain,
   unexpected exit, error/panic) returns a diagnostic naming both
   classifications. `server_exits_cleanly_on_signal` proves a SIGTERM
   exit code 0 plus replacement bind on the same ports
-  (`tests/snip_sync_lifetime.rs:797-840`).
+  (`tests/snip_sync_lifetime.rs:889`).
 
 ### CLI surface
 
@@ -263,7 +263,7 @@ production, `sqlite::memory:` in tests. Schema is created with
 
 ### Connection setup
 
-`Database::connect()` (`snip-sync/src/db.rs:253`) builds the pool with
+`Database::connect()` (`snip-sync/src/db.rs:440`) builds the pool with
 `SqlitePoolOptions::new().max_connections(max_connections)` and — the
 part that matters — an `after_connect` hook:
 
@@ -344,7 +344,7 @@ as an unmigrated one for the first sync.
 ### The sequence answer rule
 
 `Sync` picks both its filter and its answer from the request's two cursor
-fields (`snip-sync/src/lib.rs:1604-1609`, `:1670-1704`):
+fields (`snip-sync/src/lib.rs:1745-1750`, `:1830-1845`):
 
 | `last_sync_sequence` | `last_sync_timestamp` | Shape | Filter | `server_sequence` |
 |---|---|---|---|---|
@@ -360,12 +360,12 @@ fields (`snip-sync/src/lib.rs:1604-1609`, `:1670-1704`):
   watermark a client may adopt. It is answered with the watermark.
 - While the response is **paginated** the server echoes the request's own
   sequence cursor and does not advance the watermark
-  (`snip-sync/src/lib.rs:1689-1690`), exactly as it withholds the timestamp
-  watermark while rows remain (`:1655-1668`).
+  (`snip-sync/src/lib.rs:1830-1831`), exactly as it withholds the timestamp
+  watermark while rows remain (`:1796-1798`).
 - **A zero watermark is reported as a minimum of 1.** In the protocol zero
   means "no sequence", which a client cannot tell apart from a server that
   does not serve one, so a library that has issued nothing reports the
-  position before its first row (`snip-sync/src/lib.rs:1701`). The inclusive
+  position before its first row (`snip-sync/src/lib.rs:1842`). The inclusive
   `sequence >=` filter (`snip-sync/src/db.rs:109-114`) keeps that safe: the
   library's first row is issued with sequence 1
   (`snip-sync/src/db.rs:294-314`) and is still delivered.
@@ -387,7 +387,7 @@ machine that turns the answer into the next request — is in
   (`snip-sync/src/db.rs:426-446`).
 - **Legacy backfill**: `migrate_plaintext_api_keys()` runs at startup
   before listeners spawn; failure halts startup so a half-migrated DB
-  cannot lock users out (`snip-sync/src/main.rs:131-141`). The old
+  cannot lock users out (`snip-sync/src/main.rs:145-155`). The old
   NULL-prefix O(N)-verify fallback was deliberately removed (DoS
   amplifier); `derive_prefix_from_hash()` only backfills index metadata,
   it cannot recover keys from hashes.
@@ -411,14 +411,14 @@ zero rows while looking successful.
 The server's merge rule is **not** the client's. Inside the same `WHERE`
 clause the server applies a lexicographic last-write-wins over
 `(updated_at, device_id, command, description)` — plain string comparison,
-**no SHA-256 fingerprint** (`snip-sync/src/db.rs:729-733`). `deleted` is an
+**no SHA-256 fingerprint** (`snip-sync/src/db.rs:1041-1045`). `deleted` is an
 ordinary column (`deleted = excluded.deleted`), so a newer *live* row
 overwrites a tombstone: the server does **not** guarantee no resurrection.
 The no-resurrection guarantee belongs to the client's `choose_version`
-(`src/sync_commands.rs:1199`, see [sync.md](sync.md)).
+(`src/sync_commands.rs:1423-1429`, see [sync.md](sync.md)).
 
 `upsert_snippet_in_tx()` now classifies the outcome explicitly
-(`snip-sync/src/db.rs:35-53`):
+(`snip-sync/src/db.rs:68-78`):
 
 ```rust
 pub enum UpsertOutcome {
@@ -452,7 +452,7 @@ so a legitimate second library can collide with the first.
 | `create_user(api_key)` | Hash + prefix, insert user + `default` library in one transaction; returns user id |
 | `get_user_by_api_key(key)` | Prefix-bucket select, Argon2 verify, `Ok(None)` on miss |
 | `upsert_snippet_in_tx(tx, snippet, user_id, library_id)` | Last-write-wins upsert inside a caller-owned transaction; returns `UpsertOutcome` |
-| `upsert_snippet(...)` | Test-only convenience wrapper (`#[cfg(test)]`, `snip-sync/src/db.rs:656`) |
+| `upsert_snippet(...)` | Test-only convenience wrapper (`#[cfg(test)]`, `snip-sync/src/db.rs:946`) |
 | `get_snippets(user, lib, since, limit, offset, include_deleted)` | Paginated delta read; total count + `has_more` computed by caller |
 | `get_latest_timestamp(user, lib)` | Sync watermark; held back while `has_more` to avoid skipping pages |
 | `get_latest_sequence(user, lib)` | Write-sequence watermark; returned when the request carried a sequence cursor or no cursor at all (the bootstrap), floored at 1 |
@@ -485,7 +485,7 @@ so a legitimate second library can collide with the first.
 ### Server-side validation
 
 - **Field limits** (configurable, defaults in
-  `snip-sync/src/lib.rs:95-113`): `max_command_length` 1024,
+  `snip-sync/src/lib.rs:107-143`): `max_command_length` 1024,
   `max_encrypted_payload_length` 1 MiB, `max_description_length` 1024,
   `max_tags` 50, `max_tag_length` 100, `max_id_length` 128,
   `max_device_id_length` 128, `max_api_key_length` 512,
@@ -498,26 +498,27 @@ so a legitimate second library can collide with the first.
   ciphertext: `command` then holds the whole
   `{description, command, tags}` blob, and anything larger than the gRPC
   ceiling could be stored but never downloaded again
-  (`snip-sync/src/lib.rs:890-912`).
+  (`snip-sync/src/lib.rs:108-114`).
 - **Batch/page bounds**: at most 10,000 snippets per `Push`/`Sync`
-  request (`DEFAULT_MAX_SYNC_SNIPPETS`, `snip-sync/src/lib.rs:109`,
-  enforced at `snip-sync/src/lib.rs:1239` and `snip-sync/src/lib.rs:1391`
+  request (`DEFAULT_MAX_SYNC_SNIPPETS`, `snip-sync/src/lib.rs:121`,
+  enforced at `snip-sync/src/lib.rs:1408` and `snip-sync/src/lib.rs:1574`
   — a compile-time constant, not configurable); every `limit` is clamped
-  to `MAX_REQUEST_LIMIT = 1000` (`snip-sync/src/lib.rs:117`). Omitted
-  limits default to 1000 (`sync`, `snip-sync/src/lib.rs:1537-1541`),
-  100 (`get_snippets`, `snip-sync/src/lib.rs:1128-1132`), 50
-  (`list_libraries`, `snip-sync/src/lib.rs:1718-1722`). Download pages are
+  to `MAX_REQUEST_LIMIT = 1000` (`snip-sync/src/lib.rs:143`). Omitted
+  limits default to 1000 (`sync`, `snip-sync/src/lib.rs:1558-1876`),
+  100 (`get_snippets`, `snip-sync/src/lib.rs:1241-1349`), 50
+  (`list_libraries`, `snip-sync/src/lib.rs:1939-1998`). Download pages are
   *also* bounded by encoded bytes: `fit_page_to_byte_ceiling()` trims
   trailing rows so the encoded page stays under
   `grpc_max_message_size - 64 KiB` envelope reserve (minus `skipped_ids`
   bytes), sets `has_more`, and always keeps at least one row
-  (`snip-sync/src/lib.rs:140-165`, applied at
-  `snip-sync/src/lib.rs:1586-1594`). Without this, row-count paging alone
+  (`snip-sync/src/lib.rs:166-191`, applied at
+  `snip-sync/src/lib.rs:1334` and `snip-sync/src/lib.rs:1790`). Without this,
+  row-count paging alone
   could produce a page tonic cannot encode, which returns `OUT_OF_RANGE`
   and makes the library permanently undownloadable.
 - **Transport bounds**: `grpc_max_message_size` defaults to 4 MiB and is
   applied symmetrically (`max_decoding_message_size` +
-  `max_encoding_message_size`, `snip-sync/src/main.rs:290-296`);
+  `max_encoding_message_size`, `snip-sync/src/main.rs:323-329`);
   per-request `timeout()` defaults to 30 s (`request_timeout_secs`).
 - **Sanitized errors**: handlers log the DB detail with a UUID
   `request_id` but return `Status::internal("Internal error")`.
@@ -547,19 +548,19 @@ them differently:
 | `SyncResponse.skipped_ids` | Per-record ids that failed validation, upserted into a foreign scope, or errored | Surfaced as ids, and counted in `skipped_count` |
 
 - `PushSnippets` rejects a cross-scope collision and reports it in
-  `rejected_count` (`snip-sync/src/lib.rs:1307-1327`). `success` is
-  `rejected == 0` (`snip-sync/src/lib.rs:1365-1370`), so a partial
+  `rejected_count` (`snip-sync/src/lib.rs:1306-1326`). `success` is
+  `rejected == 0` (`snip-sync/src/lib.rs:1364-1369`), so a partial
   refusal is a `success: false` response with a non-zero
   `rejected_count`, not a transport error.
 - `Sync` reports the same collision in `skipped_ids`
-  (`snip-sync/src/lib.rs:1486-1526`) and sets
+  (`snip-sync/src/lib.rs:1484-1524`) and sets
   `message = "Sync completed, N snippets skipped"`.
 - A **genuine** last-write-wins dedupe (a newer row already exists under
   the same user and library) is *not* a rejection: it counts as accepted
-  in `PushSnippets` (`snip-sync/src/lib.rs:1312`).
+  in `PushSnippets` (`snip-sync/src/lib.rs:1311`).
 - On the client, `PushSnippets` refusals are folded into `skipped_count`
-  only (`src/sync.rs:860-890`); the server's `SyncResponse.skipped_ids`
-  are surfaced verbatim (`src/sync.rs:886`).
+  only (`src/sync.rs:858-888`); the server's `SyncResponse.skipped_ids`
+  are surfaced verbatim (`src/sync.rs:884`).
 
 ### Client retry contract (cross-reference)
 
@@ -576,12 +577,12 @@ idempotent and the server offers no way to deduplicate them:
 - `Register` mints a fresh account and a fresh API key on every call and
   discards the request body, so there is no idempotency key. A retry after a
   lost response would leave a second, live, untracked credential on the
-  server (`src/sync.rs:1070-1080`).
+  server (`src/sync.rs:1068-1078`).
 - `CreateLibrary` mints a fresh library id on every call, but the server
   enforces `UNIQUE(user_id, name)`, so a retry comes back as `ALREADY_EXISTS`.
   The client resolves that conflict by **adopting** the existing server
   library instead of failing, so the local library is never left permanently
-  unlinked (`src/sync.rs:1163-1215`).
+  unlinked (`src/sync.rs:1161-1213`).
 
 ## HTTP server (EggServe)
 
@@ -604,7 +605,7 @@ leaf service built with `eggserve_server::service_fn_head`; only
   Bind failures fail fast with no half-started server.
 - **Explicit body rejection**: bodies are rejected at the EggServe
   boundary before `handle_request` runs (a `Content-Length: 3` GET never
-  reaches the handler; `tests/snip_sync_lifetime.rs:304-315`).
+  reaches the handler; `tests/snip_sync_lifetime.rs:327-338`).
 - **No total lifetime ceiling**: the runtime is built with
   `disable_connection_total_timeout()` and only a graceful-shutdown
   timeout (`snip-sync/src/main.rs:264-268`), so healthy keep-alive
@@ -686,11 +687,11 @@ Locked by socket tests in `tests/snip_sync_lifetime.rs`:
 ## Rate limiting
 
 **File**: `snip-sync/src/rate_limiter.rs`. Default 120 requests/minute
-(`DEFAULT_RATE_LIMIT_PER_MINUTE`, `snip-sync/src/lib.rs:111`).
+(`DEFAULT_RATE_LIMIT_PER_MINUTE`, `snip-sync/src/lib.rs:123`).
 
 ### Keying: the peer address, never the API key
 
-`peer_rate_limit_key()` (`snip-sync/src/lib.rs:781-806`) derives the
+`peer_rate_limit_key()` (`snip-sync/src/lib.rs:886-905`) derives the
 bucket identity from the peer address that tonic populates into
 `request.extensions()` as a `tonic::transport::server::TcpConnectInfo`
 (`remote_addr()`).
@@ -702,7 +703,7 @@ runs, every attacker-chosen key got a fresh budget of
 ceiling** on the authenticated gRPC surface. The peer address is bounded
 by the number of real callers, so keying on it restores an aggregate
 ceiling. Every RPC now uses the peer-derived key: `register`
-(`snip-sync/src/lib.rs:1062`), `get_snippets`, `push_snippets`, `sync`,
+(`snip-sync/src/lib.rs:1241`), `get_snippets`, `push_snippets`, `sync`,
 `create_library`, `list_libraries`, `delete_library`,
 `list_premade_libraries`, `get_premade_library`, `search_premade_libraries`.
 
@@ -752,7 +753,7 @@ comes from the `TRUSTED_PROXIES` environment variable (comma-separated,
 entries that parse as `IpAddr` are kept) or `[server.rate_limit]
 trusted_proxies` (`snip-sync/src/lib.rs:470-478`). The first
 comma-separated element of the header is used, with any `:port` suffix
-stripped (`strip_port`, `snip-sync/src/lib.rs:79`). `strip_port` never
+stripped (`strip_port`, `snip-sync/src/lib.rs:84`). `strip_port` never
 panics on malformed input — it is attacker-influenced behind a trusted
 proxy and is only ever used as a bucket key. An untrusted peer
 that sends the header is ignored, and a request with no peer address
@@ -776,12 +777,12 @@ instruments:
 
 | Metric | Type | Labels | Incremented at |
 |--------|------|--------|----------------|
-| `snip_sync_requests_total` | CounterVec | `method` | `SnipSyncService::record_request` (`snip-sync/src/lib.rs:649-653`) |
-| `snip_sync_request_duration_seconds` | HistogramVec | `method` | `record_request_duration` (`snip-sync/src/lib.rs:710-717`) |
-| `snip_sync_sync_operations_total` | CounterVec | `direction` | `record_sync` (`snip-sync/src/lib.rs:735-740`) |
-| `snip_sync_library_operations_total` | CounterVec | `operation` | `record_library_op` (`snip-sync/src/lib.rs:742-747`) |
-| `snip_sync_rate_limit_hits_total` | Counter | — | `record_rate_limit` (`snip-sync/src/lib.rs:719-721`) |
-| `snip_sync_auth_failures_total` | Counter | — | `record_auth_failure` (`snip-sync/src/lib.rs:723-733`) **and** the HTTP Basic-auth failure path (`snip-sync/src/http.rs:181`) |
+| `snip_sync_requests_total` | CounterVec | `method` | `SnipSyncService::record_request` (`snip-sync/src/lib.rs:751-777`) |
+| `snip_sync_request_duration_seconds` | HistogramVec | `method` | `record_request_duration` (`snip-sync/src/lib.rs:812-819`) |
+| `snip_sync_sync_operations_total` | CounterVec | `direction` | `record_sync` (`snip-sync/src/lib.rs:837-842`) |
+| `snip_sync_library_operations_total` | CounterVec | `operation` | `record_library_op` (`snip-sync/src/lib.rs:844-849`) |
+| `snip_sync_rate_limit_hits_total` | Counter | — | `record_rate_limit` (`snip-sync/src/lib.rs:821-823`) |
+| `snip_sync_auth_failures_total` | Counter | — | `record_auth_failure` (`snip-sync/src/lib.rs:825-827`) **and** the HTTP Basic-auth failure path (`snip-sync/src/http.rs:194`) |
 
 `Metrics::new()` failure falls back to `Metrics::fallback()`, an
 isolated registry with placeholder instruments so the server keeps serving
@@ -892,7 +893,7 @@ allowed_origins = "https://example.com"
 - `max_sync_snippets` is **not** configurable; the 10,000-record batch
   ceiling is the compile-time constant `DEFAULT_MAX_SYNC_SNIPPETS`.
 
-## Self-update and the Plan 017 size gate
+## Self-update and the size gate
 
 `snip-sync update` (`src/update.rs`, binary-private) is binary-first:
 crates.io selects the stable version, the exact `snip-sync-vX.Y.Z` GitHub
@@ -901,7 +902,7 @@ tag supplies the asset + `.sha256` sidecar, and the candidate must print
 the `__self-replace` helper with `MoveFileExW`). It deliberately shells
 out to external `curl` (`--proto =https`, TLS 1.2+, 10 s connect / 60 s
 total, byte caps) instead of sharing `snp`'s in-process `eggfetch-core`
-transport: the Plan 017 lean-profile trial grew the server from
+transport: the lean-profile trial grew the server from
 3,833,152 to 5,145,224 bytes (+34.23%), past the 10% material-growth
 gate (`snip-sync/src/update.rs:8-13`). Do not consolidate without
 re-running that measurement. `tests/architecture.rs` pins the split; see
@@ -917,7 +918,7 @@ Line counts at time of writing (`wc -l`):
 | `snip-sync/src/startup.rs` | Supervisors, transport policy, restart | 1202 |
 | `snip-sync/src/db.rs` | Schema, auth, CRUD, migration, upsert classification | 1357 |
 | `snip-sync/src/orchestration.rs` | Typed shutdown + tests | 894 |
-| `snip-sync/src/update.rs` | curl updater, Plan 017 gate note | 778 |
+| `snip-sync/src/update.rs` | curl updater, size gate note | 778 |
 | `snip-sync/src/main.rs` | Dispatch, serve wiring, stop/restart | 719 |
 | `snip-sync/src/premade.rs` | Library scan and safe fetch | 535 |
 | `snip-sync/src/process.rs` | PID fallback, identity, signaling | 479 |
@@ -959,7 +960,7 @@ Line counts at time of writing (`wc -l`):
   world-readable warning when they hold credentials.
 - Premade filenames are allowlisted (`alphanumeric/-/_/.`, ≤64 chars,
   no `..`/`/` `\`) at the handler layer
-  (`snip-sync/src/lib.rs:1896-1918`) and resolved via
+  (`snip-sync/src/lib.rs:1893-1915`) and resolved via
   canonicalize-plus-prefix check in the manager
   (`snip-sync/src/premade.rs:268-283`); error paths never leak DB
   internals to clients.
@@ -986,7 +987,7 @@ Line counts at time of writing (`wc -l`):
   description)` with no SHA-256, and `deleted` is an ordinary column, so a
   newer live row overwrites a tombstone. Do not assume the server
   guarantees no resurrection — that guarantee is the client's
-  (`choose_version`, `src/sync_commands.rs:1199`).
+  (`choose_version`, `src/sync_commands.rs:1423`).
 - **`PRAGMA foreign_keys` is per-connection.** Setting it once against a
   pool sets it on one connection. Use `after_connect`.
 - **Do not add a second "listening" log after

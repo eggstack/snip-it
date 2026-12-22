@@ -27,9 +27,9 @@ recovery side effects into a surface that must not have them:
 
 | Entry point | Library source | `ensure_library_mode()` | Use on |
 |---|---|---|---|
-| `resolve_selector_readonly()` — `src/selector.rs:678` | `library::readonly_library_sources()` (`:684`) | **no** | read paths: `snp get`, MCP, inspection |
-| `resolve_selector()` — `src/selector.rs:736` | `LibraryManager` (`:737`) | **yes** (`:738`) | mutating / recovery-owning commands |
-| `resolve_exact_target()` — `src/selector.rs:659` | delegates to `resolve_selector()` (`:666`) | **yes** (indirectly) | exact-mode `run` / `clip` / `edit` |
+| `resolve_selector_readonly()` — `src/selector.rs:674` | `library::readonly_library_sources()` (`:680`) | **no** | read paths: `snp get`, MCP, inspection |
+| `resolve_selector()` — `src/selector.rs:732` | `LibraryManager` (`:733`) | **yes** (`:734`) | mutating / recovery-owning commands |
+| `resolve_exact_target()` — `src/selector.rs:655` | delegates to `resolve_selector()` (`:732`) | **yes** (indirectly) | exact-mode `run` / `clip` / `edit` |
 
 `ensure_library_mode()` may create `libraries/`, copy a legacy single-file
 checkout, write `libraries.toml`, and bump the library generation. A read
@@ -74,8 +74,8 @@ family. Note that `None` means *primary*, **not** *all* — the two are
 distinct scopes and `None` is never silently widened.
 
 `"all"` is also a **reserved library name**: `validate_library_name`
-(`src/library/model.rs:213-223`) rejects it, and `create_library` enforces it
-(`src/library/manager.rs:413-414`), so `snp library create all` fails with
+(`src/library/model.rs:284-289`) rejects it, and `create_library` enforces it
+(`src/library/manager.rs:433`), so `snp library create all` fails with
 
 > Invalid library name
 > Library name cannot be 'all' (reserved as the cross-library scope keyword). Use 'snp list --library all' to target every library.
@@ -109,11 +109,11 @@ All fields are optional except `library` and `resolution`. At least one of
 
 | Field | Match semantics | Implementation |
 |---|---|---|
-| `id` | **case-sensitive** byte equality on the whole ID | `s.id == id.as_str()` — `src/selector.rs:412` |
-| `description_exact` | **case-insensitive** ASCII equality of the whole description | `s.description.eq_ignore_ascii_case(desc)` — `src/selector.rs:443` |
-| `command_exact` | **case-insensitive** ASCII equality of the whole command | `s.command.eq_ignore_ascii_case(cmd)` — `src/selector.rs:453` |
-| `query` | fuzzy subsequence match over `searchable_text` | `src/selector.rs:460-462` |
-| `library` | scope: primary / named / all | `LibraryScope` — `src/selector.rs:48-77` |
+| `id` | **case-sensitive** byte equality on the whole ID | `s.id == id.as_str()` — `src/selector.rs:411` |
+| `description_exact` | **case-insensitive** ASCII equality of the whole description | `s.description.eq_ignore_ascii_case(desc)` — `src/selector.rs:441` |
+| `command_exact` | **case-insensitive** ASCII equality of the whole command | `s.command.eq_ignore_ascii_case(cmd)` — `src/selector.rs:450` |
+| `query` | fuzzy subsequence match over `searchable_text` | `src/selector.rs:456-458` |
+| `library` | scope: primary / named / all | `LibraryScope` — `src/selector.rs:48-56` |
 | `resolution` | what to do with multiple matches | `ResolutionPolicy` — `src/selector.rs:260-268` |
 
 Note the asymmetry: **`id` is case-sensitive, description and command are
@@ -182,7 +182,7 @@ description, command, and the owning library name.
 
 ### `resolve_exact_target` — the mutating exact path
 
-`src/selector.rs:659-667`
+`src/selector.rs:655-663`
 
 ```rust
 pub fn resolve_exact_target(
@@ -196,7 +196,7 @@ pub fn resolve_exact_target(
 }
 ```
 
-`exact_selector()` (`src/selector.rs:634-652`) builds the selector with
+`exact_selector()` (`src/selector.rs:630-648`) builds the selector with
 `ResolutionPolicy::Unique` and `LibraryScope::from_owned_arg(library)`.
 This is the single canonical constructor for the exact-mode `run`, `clip`,
 and `edit` paths.
@@ -208,38 +208,38 @@ means `resolve_exact_target` must never be used from a read-only surface.
 
 ### `resolve_selector_readonly` — the side-effect-free path
 
-`src/selector.rs:678-729`
+`src/selector.rs:674-725`
 
 - Maps the scope to the library-layer argument
   (`Primary → None`, `Named(n) → n`, `AllLibraries → Some("all")`) at
-  `:679-683`.
+  `:675-679`.
 - Calls `crate::library::readonly_library_sources(scope_arg.as_deref())`
-  (`:684`) — the canonical resolver in
-  `src/library/manager.rs:295-336`. It performs **no migration and creates no
+  (`:680`) — the canonical resolver in
+  `src/library/manager.rs:294-335`. It performs **no migration and creates no
   files or directories**; `None` → primary (or the legacy file in
   single-file mode), `Some("all")` → every visible library,
   `Some(name)` → that library or `library_not_found`.
-- Empty source list (`:686-701`): `Primary` → error
-  `"No primary library"` (`:689-692`); `AllLibraries` → `NotFound` (`:694`);
-  `Named` → `NotFound` (`:698`) (the library layer already errored for
+- Empty source list (`:685-700`): `Primary` → error
+  `"No primary library"` (`:685-688`); `AllLibraries` → `NotFound` (`:690`);
+  `Named` → `NotFound` (`:694`) (the library layer already errored for
   unknown names).
-- Exactly one source (`:703-707`): resolve directly against it.
-- Multiple sources (`:709-726`): collect per-library candidates with an
-  `All`-policy **collector** (`:713-716`) so a multi-match *inside* one
+- Exactly one source (`:702-706`): resolve directly against it.
+- Multiple sources (`:708-725`): collect per-library candidates with an
+  `All`-policy **collector** (`:709-712`) so a multi-match *inside* one
   library is not dropped as `Ambiguous` before the cross-library verdict,
-  then `finish_aggregate()` (`:728`).
+  then `finish_aggregate()` (`:724`).
 
 ### `resolve_selector` — the mutating path
 
-`src/selector.rs:736-792`
+`src/selector.rs:732-788`
 
-- `LibraryManager::new()` + `ensure_library_mode()` (`:737-738`) — this is
+- `LibraryManager::new()` + `ensure_library_mode()` (`:734-735`) — this is
   the step that can migrate, create, and rewrite metadata.
-- `Primary` (`:741-754`): primary library path; error
+- `Primary` (`:737-750`): primary library path; error
   `"No primary library"` when absent.
-- `Named(name)` (`:755-765`): `get_library_by_filename(name)` or
+- `Named(name)` (`:751-761`): `get_library_by_filename(name)` or
   `library_not_found(name)`.
-- `AllLibraries` (`:766-790`): iterate `mgr.list_libraries()`, collect with
+- `AllLibraries` (`:762-786`): iterate `mgr.list_libraries()`, collect with
   the same `All`-policy collector, then `finish_aggregate()`.
 
 ### Side-effect matrix
@@ -261,12 +261,12 @@ fails with a *wrong* message.
 
 | Surface | Entry | `--library all` |
 |---|---|---|
-| `snp get` | `exact_selector()` + `resolve_selector_readonly()` — `src/commands/get_cmd.rs:149,168` | **works** |
+| `snp get` | `exact_selector()` + `resolve_selector_readonly()` — `src/commands/get_cmd.rs:147,166` | **works** |
 | `snp list` | `commands::load_readonly_snippets()` → `library::readonly_library_sources()` — `src/commands/list_cmd.rs:73` | **works** |
 | MCP (`snippets_list`, `snippets_search`, `snippet_get`) | list/search go through `load_snippets()` → `library::readonly_library_sources()` (`src/mcp/tools.rs:59,72,243-244`); `snippet_get` uses `LibraryScope::from_filter_arg()` + `resolve_selector_readonly()` (`src/mcp/tools.rs:136,150`) | **works** |
-| exact-mode `run` / `clip` / `edit` | `resolve_exact_target()` → `resolve_selector()` — `src/selector.rs:659` | **works** |
+| exact-mode `run` / `clip` / `edit` | `resolve_exact_target()` → `resolve_selector()` — `src/selector.rs:732` | **works** |
 | `snp search` | explicit guard — `src/commands/search_cmd.rs:37-44` | **rejected** (see below) |
-| `snp new`, `snp edit` (single-library mutating path) | `commands::get_library_path()` — `src/commands/mod.rs:92-158` | **fails** with `library_not_found` |
+| `snp new`, `snp edit` (single-library mutating path) | `commands::get_library_path()` — `src/commands/mod.rs:93-117` | **fails** with `library_not_found` |
 
 ### Why `snp search --library all` is rejected
 
@@ -281,7 +281,7 @@ cross-library scope has no coherent write target. Before this guard, the
 lookup failed with `"Library 'all' does not exist"`, which was false —
 `all` is the scope keyword, and it *does* work for `snp get`, `snp list`, and
 MCP. `SnipError::Runtime` maps to exit code **1**
-(`src/main.rs:1089-1090`).
+(`src/main.rs:1104-1115`).
 
 ### Why `commands::get_library_path` does not understand `all`
 
@@ -297,14 +297,14 @@ let lib = mgr
 `get_library_by_filename("all")` finds nothing, so the caller gets
 `library_not_found("all")` → *"Library 'all' does not exist. Use 'snp
 library list' to see available libraries."*
-(`src/library/model.rs:183-190`) — a misleading message, because `all` is
+(`src/library/model.rs:220-224`) — a misleading message, because `all` is
 reserved, not missing. This path is used by the **single-library mutating**
 commands (`snp new`, `snp edit`). Do not route a scope through it.
 
 ### `snp list` resolves read-only
 
 `snp list` does **not** go through `get_library_path`. It calls
-`commands::load_readonly_snippets()` (`src/commands/mod.rs:170-190`), which
+`commands::load_readonly_snippets()` (`src/commands/mod.rs:171-191`), which
 uses `library::readonly_library_sources()` and concatenates the snippets of
 every resolved source in resolution order.
 
@@ -365,7 +365,7 @@ the *ranking* of the returned indices is left to the callers
   empty (no description, command, tags, or output): an empty query filters
   nothing.
 - **Non-empty query** → `matcher.fuzzy_match(&display, query)` over
-  `searchable_text` (`:227-239`).
+  `searchable_text` (`:142-180`).
 - Deleted snippets are skipped in both branches (`:221`, `:228-230`).
 - A snippet whose searchable text is empty never matches a non-empty query
   (`:232-234`).
@@ -386,15 +386,15 @@ query selects. Only the *ranking* of the returned indices differs — see
 
 | Surface | Entry point | Field set | Match primitive |
 |---|---|---|---|
-| `snp get --query` | `src/selector.rs:461-462` | `SearchFields::fuzzy_default()` — description + command + tags | `score_fuzzy_matches()` (`src/selector.rs:209`) |
-| `snp list --filter` | `src/commands/list_cmd.rs:107-108` | `SearchFields::with_output()` / `fuzzy_default()` (`src/commands/list_cmd.rs:92-96`) | `score_fuzzy_matches()` (`src/selector.rs:209`) |
-| MCP `snippets_search` | `src/mcp/tools.rs:91` | `SearchFields::with_output()` / `fuzzy_default()` (`src/mcp/tools.rs:79-83`) | `score_fuzzy_matches()` (`src/selector.rs:209`) |
+| `snp get --query` | `src/selector.rs:457-458` | `SearchFields::fuzzy_default()` — description + command + tags | `score_fuzzy_matches()` (`src/selector.rs:209`) |
+| `snp list --filter` | `src/commands/list_cmd.rs:107-108` | `SearchFields::with_output()` / `fuzzy_default()` (`src/commands/list_cmd.rs:95-99`) | `score_fuzzy_matches()` (`src/selector.rs:209`) |
+| MCP `snippets_search` | `src/mcp/tools.rs:91` | `SearchFields::with_output()` / `fuzzy_default()` (`src/mcp/tools.rs:82-86`) | `score_fuzzy_matches()` (`src/selector.rs:209`) |
 
 Consequences a reviewer should hold onto:
 
 - `snp get --query` has **no** `--search-output` flag — `output`/notes are
   never searched on that surface, and `SearchFields::fuzzy_default()` is
-  hard-wired at `src/selector.rs:462`.
+  hard-wired at `src/selector.rs:458`.
 - `output`/notes join **only** via `SearchFields::with_output()`, i.e.
   `snp list --search-output` and MCP `search_output: true`.
 - `folders`, `favorite`, sync metadata (`id`, `device_id`, timestamps,
@@ -432,36 +432,36 @@ runs in `scripts/check.sh`.
 
 ## Resolution priority
 
-`SnippetSelector::resolve()` — `src/selector.rs:397-497` — applies
+`SnippetSelector::resolve()` — `src/selector.rs:397-493` — applies
 selectors in strict priority order. **Only the first applicable field is
 evaluated**; if `id` is set, description, command, and query are ignored.
 
-1. **ID** — exact, case-sensitive (`:409-437`). A duplicate ID yields
-   `Ambiguous` rather than picking one (`:423-436`).
-2. **Exact description** — case-insensitive (`:440-447`).
-3. **Exact command** — case-insensitive (`:450-457`).
+1. **ID** — exact, case-sensitive (`src/selector.rs:408-436`). A duplicate ID yields
+   `Ambiguous` rather than picking one (`src/selector.rs:422-435`).
+2. **Exact description** — case-insensitive (`src/selector.rs:438-445`).
+3. **Exact command** — case-insensitive (`src/selector.rs:447-454`).
 4. **Query** — fuzzy over `searchable_text` with
    `SearchFields::fuzzy_default()`, ranked by `SnippetSort::Relevance`
-   (`:460-493`).
+   (`src/selector.rs:456-489`).
 
-The policy is then applied by `resolve_matches()` (`:500-555`):
+The policy is then applied by `resolve_matches()` (`src/selector.rs:496-551`):
 
-- `All` → `Many`; `NotFound` when empty (`:508-522`).
-- `First` → the first match as `One`; never `Ambiguous` (`:524-531`).
-- `Unique` → `One` / `NotFound` / `Ambiguous` (`:533-554`).
+- `All` → `Many`; `NotFound` when empty (`src/selector.rs:504-518`).
+- `First` → the first match as `One`; never `Ambiguous` (`src/selector.rs:520-527`).
+- `Unique` → `One` / `NotFound` / `Ambiguous` (`src/selector.rs:529-550`).
 
 Deleted snippets are excluded from every mode, including ID lookup
-(`:406`).
+(`src/selector.rs:406`).
 
 ---
 
 ## Aggregate ordering
 
-`finish_aggregate()` — `src/selector.rs:591-626` — is the single definition
+`finish_aggregate()` — `src/selector.rs:587-622` — is the single definition
 of cross-library behavior. It first sorts with `sort_matches()`, then
 applies the policy.
 
-`sort_matches()` — `src/selector.rs:574-582` — orders by
+`sort_matches()` — `src/selector.rs:570-578` — orders by
 **library name (lowercased) → description (lowercased) → snippet ID**.
 `sort_by_cached_key` evaluates each lowercased key once instead of
 re-lowercasing on every comparison.
@@ -477,7 +477,7 @@ difference is deliberate:
 
 | Family | Surfaces | Cross-library order |
 |---|---|---|
-| **Selector family** — resolves per library, then aggregates | `snp get --query` (and `--resolution all`), `snp run/clip/edit --library all`, MCP `snippet_get` | library name → description → snippet ID (`sort_matches()`, `src/selector.rs:574-582`) |
+| **Selector family** — resolves per library, then aggregates | `snp get --query` (and `--resolution all`), `snp run/clip/edit --library all`, MCP `snippet_get` | library name → description → snippet ID (`sort_matches()`, `src/selector.rs:570-578`) |
 | **Merged-set family** — merges the libraries first, then scores the merged set | `snp list --filter`, MCP `snippets_search` | global relevance (`sort::rank_snippets` under `SnippetSort::Relevance`, `src/sort.rs:116`) |
 
 Within a **single** library the two orders coincide — same set, same
@@ -495,15 +495,15 @@ scope.
 
 | Consumer | Entry | Resolver | Scope |
 |---|---|---|---|
-| `snp get` | `src/commands/get_cmd.rs:149,168` | `resolve_selector_readonly` | primary / named / all |
+| `snp get` | `src/commands/get_cmd.rs:147,166` | `resolve_selector_readonly` | primary / named / all |
 | `snp list` | `src/commands/list_cmd.rs:73` | `load_readonly_snippets` → `readonly_library_sources` | primary / named / all |
 | MCP `snippet_get` | `src/mcp/tools.rs:135-150` | `resolve_selector_readonly` | primary / named / all |
-| exact-mode `run` / `clip` / `edit` | `resolve_exact_target()` — `src/selector.rs:659`, called from `src/main.rs:541,587,689` | `resolve_selector` (mutating) | primary / named / all |
+| exact-mode `run` / `clip` / `edit` | `resolve_exact_target()` — `src/selector.rs:655`, called from `src/main.rs:556,602,704` | `resolve_selector` (mutating) | primary / named / all |
 | `snp search` | `src/commands/search_cmd.rs:37-44` | interactive TUI | primary / named only |
 
 `snp get` reads the requested `--resolution` policy
 (`src/commands/get_cmd.rs:45-46`); `exact_selector()` starts at `Unique` and
-`get_cmd.rs:151` re-applies the requested policy.
+`get_cmd.rs:149` re-applies the requested policy.
 
 MCP `snippet_get` requires **exactly one** of `id` (case-sensitive),
 `description`, or `command` (case-insensitive)
@@ -540,16 +540,16 @@ MCP `snippet_get` requires **exactly one** of `id` (case-sensitive),
 | `src/selector.rs` | The whole selector: scope parsing, field contract, resolver split, aggregation |
 | `src/selector.rs:24-26` | `shared_fuzzy_matcher()` — the single `SkimMatcherV2` instance |
 | `src/selector.rs:32-44` | `contains_ignore_ascii_case()` — allocation-free ASCII substring check |
-| `src/commands/get_cmd.rs:149,168` | `snp get` builds a selector and resolves read-only |
+| `src/commands/get_cmd.rs:147,166` | `snp get` builds a selector and resolves read-only |
 | `src/commands/list_cmd.rs:73-119` | `snp list` read-only load + the shared match primitive |
 | `src/commands/search_cmd.rs:37-44` | The `snp search --library all` rejection |
 | `src/commands/mod.rs:92-158` | `get_library_path` — mutating, single-library, no `all` |
 | `src/commands/mod.rs:170-190` | `load_readonly_snippets` — read-only multi-library load |
-| `src/library/manager.rs:295-336` | `resolve_readonly_sources` — the library-layer scope resolver |
-| `src/library/model.rs:183-190` | `library_not_found` — the message `get_library_path` produces for `all` |
-| `src/library/model.rs:208-254` | `validate_library_name` — `all` is reserved |
+| `src/library/manager.rs:298-339` | `resolve_readonly_sources` — the library-layer scope resolver |
+| `src/library/model.rs:220-227` | `library_not_found` — the message `get_library_path` produces for `all` |
+| `src/library/model.rs:245-291` | `validate_library_name` — `all` is reserved |
 | `src/mcp/tools.rs:72-196` | MCP `snippets_search` / `snippet_get` |
-| `src/sort.rs:116-231` | `rank_snippets` — the `Relevance` ranking used by the query path |
+| `src/sort.rs:116-221` | `rank_snippets` — the `Relevance` ranking used by the query path |
 | `src/output.rs:99-115` | `for_scoring()` — the 512-byte bound on the `output` field |
 
 ---
@@ -608,6 +608,6 @@ MCP `snippet_get` requires **exactly one** of `id` (case-sensitive),
   An empty query is "no filter", not "match nothing"; under `Relevance` it
   degenerates to input order.
 - `AllLibraries` with **no** visible libraries resolves to `NotFound` on the
-  readonly path (`:694`) but to an empty aggregate → `NotFound` on the
+  readonly path (`src/selector.rs:690`) but to an empty aggregate → `NotFound` on the
   mutating path — while `Primary` with no library is an *error*
   (`"No primary library"`).

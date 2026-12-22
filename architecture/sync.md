@@ -25,7 +25,7 @@ auto-sync worker and its scheduling policy (see
 | `src/sync.rs` | gRPC client, TLS transport, retry macro, batching, download pagination |
 | `src/sync_commands.rs` | orchestration: pre-flight, linking, merge, recovery, result counters |
 | `src/sync_failure.rs` | `FailureClass` — typed failure classification (sync-client layer) |
-| `src/error.rs` | `SnipError`, `SyncFailureKind` (21 variants, `src/error.rs:30-73`) |
+| `src/error.rs` | `SnipError`, `SyncFailureKind` (21 variants, `src/error.rs:30-78`) |
 | `snip-proto/proto/sync.proto` | wire contract the client speaks |
 
 ## Client Construction
@@ -48,14 +48,14 @@ pub(crate) async fn create_with_limits(
 
 `create` delegates to `create_with_limits(settings, None)`. The client is
 constructed over a tonic `Channel`; a connect failure is mapped to
-`SyncFailureKind::ConnectFailed` (`src/sync.rs:427-432`).
+`SyncFailureKind::ConnectFailed` (`src/sync.rs:461-468`).
 
 Two guards run before every network call:
 
-- `ensure_budget` (`src/sync.rs:407-412`) — fails with
+- `ensure_budget` (`src/sync.rs:443-448`) — fails with
   `SyncFailureKind::Timeout` when the auto-sync deadline has already elapsed.
   It is a no-op for manual sync (`limits == None`).
-- `require_api_key` (`src/sync.rs:900-908`) — fails fast with a typed error
+- `require_api_key` (`src/sync.rs:979-987`) — fails fast with a typed error
   naming `snp register --force`. `sync.toml` deserializes `api_key` with
   `#[serde(default)]`, so a headerless legacy config parses with an empty key;
   without this guard every RPC would burn the whole retry ladder on a request
@@ -63,25 +63,25 @@ Two guards run before every network call:
 
 ### Authentication
 
-`add_api_key_metadata` (`src/sync.rs:306-314`) puts `Bearer <api_key>` into the
+`add_api_key_metadata` (`src/sync.rs:332-350`) puts `Bearer <api_key>` into the
 gRPC `authorization` metadata header. The request body's `api_key` field is
 left empty on purpose — the key must not travel in the body. An empty key is
 logged as an error and the header is omitted rather than panicking.
 
 ### Transport Security
 
-`create_tls_channel` (`src/sync.rs:1333-1386`):
+`create_tls_channel` (`src/sync.rs:1467-1520`):
 
 - Plaintext `http://` to a non-loopback host is refused unless
-  `SNIP_SYNC_ALLOW_HTTP=true` (`src/sync.rs:1341-1347`).
+  `SNIP_SYNC_ALLOW_HTTP=true` (`src/sync.rs:1475-1481`).
 - For `https://`, the client configures `ClientTlsConfig::new()
   .with_enabled_roots().domain_name(host).assume_http2(true)`
-  (`src/sync.rs:1371-1382`). `domain_name` pins SNI/certificate verification to
+  (`src/sync.rs:1505-1513`). `domain_name` pins SNI/certificate verification to
   the URI host; `assume_http2(true)` skips ALPN negotiation so a server without
   ALPN still works instead of surfacing a confusing framing error.
 - `SNP_SYNC_CONNECT_TIMEOUT` (default 10 s) and `SNP_SYNC_REQUEST_TIMEOUT`
   (default 30 s) bound the connect and the per-request timeout
-  (`src/sync.rs:1355-1369`; constants at `src/sync.rs:38-39`). When
+  (`src/sync.rs:1489-1503`; constants at `src/sync.rs:47-48`). When
   `SyncRunLimits` supplies a `request_timeout`, the smaller of the two wins.
 
 ## Retry and Backoff
@@ -105,25 +105,25 @@ retry_grpc_unified!($limits, $op, $name, $backoff)
 
 | Aspect | Value | Source |
 |--------|-------|--------|
-| Total attempts | 1 initial + `max_retries` retries = **4** | `src/sync.rs:35`, `:200-251` |
-| Initial delay | 100 ms | `src/sync.rs:36` |
-| Delay cap (Standard) | 5 s | `src/sync.rs:37` |
-| Jitter multiplier | `0.5 + (combined % 1000) / 1000` → **[0.5, 1.5)** | `src/sync.rs:138-146` |
-| Deadline expiry | `SyncFailureKind::Timeout` | `src/sync.rs:221-224`, `:215-218`, `:244-247` |
+| Total attempts | 1 initial + `max_retries` retries = **4** | `src/sync.rs:44`, `src/sync.rs:200-251` |
+| Initial delay | 100 ms | `src/sync.rs:45` |
+| Delay cap (Standard) | 5 s | `src/sync.rs:46` |
+| Jitter multiplier | `0.5 + (combined % 1000) / 1000` → **[0.5, 1.5)** | `src/sync.rs:147-155` |
+| Deadline expiry | `SyncFailureKind::Timeout` | `src/sync.rs:230-233`, `src/sync.rs:210-213`, `src/sync.rs:239-242` |
 
 Attempt count math: `attempt` starts at 0 and the loop breaks when
-`attempt >= config.max_retries` (`src/sync.rs:239-241`), so with
+`attempt >= config.max_retries` (`src/sync.rs:248-251`), so with
 `max_retries = 3` the RPC is attempted 4 times.
 
 With `$limits = None` (manual sync, register, premade) the macro runs
-unbounded except for the transport request timeout (`src/sync.rs:228`). With
+unbounded except for the transport request timeout (`src/sync.rs:237`). With
 `$limits = Some` (automatic sync) each RPC is wrapped in
 `tokio::time::timeout(remaining)`, and a backoff sleep that would overrun the
 deadline is refused rather than slept through.
 
 ### Retryable gRPC Codes
 
-`SyncRetryConfig::is_retryable_grpc_error` (`src/sync.rs:121-131`) retries
+`SyncRetryConfig::is_retryable_grpc_error` (`src/sync.rs:130-140`) retries
 **every** code except:
 
 | Non-retryable code | Why |
@@ -148,18 +148,18 @@ enum RetryBackoff {
 }
 ```
 
-- `Standard` (`src/sync.rs:170`): `delay = (delay * 2).min(max_delay_ms)` —
+- `Standard` (`src/sync.rs:179`): `delay = (delay * 2).min(max_delay_ms)` —
   100 ms → 200 → 400 → 800 … capped at 5 s.
-- `RateLimitAware` (`src/sync.rs:171-177`): on `ResourceExhausted`,
+- `RateLimitAware` (`src/sync.rs:180-185`): on `ResourceExhausted`,
   `delay = (delay * 4).min(120_000)` — 100 ms → 400 → 1 600 → 6 400 … capped
   at 120 s. Any other failure falls back to the Standard progression.
 
-Only the `Sync` RPC uses `RateLimitAware` (`src/sync.rs:1014`); every other RPC
+Only the `Sync` RPC uses `RateLimitAware` (`src/sync.rs:1093`); every other RPC
 (`PushSnippets`, `Health`, library/premade calls) uses `Standard`.
 
 ### Terminal Error Mapping
 
-`grpc_error_to_snip_error` (`src/sync.rs:277-298`) maps the final failure:
+`grpc_error_to_snip_error` (`src/sync.rs:289-320`) maps the final failure:
 
 | gRPC status | Result |
 |-------------|--------|
@@ -193,7 +193,7 @@ impl SyncRunLimits {
 ```rust
 // src/sync.rs
 pub(crate) fn build_upload_batches(
-    mut encrypted_snippets: Vec<crate::proto::Snippet>,
+    encrypted_snippets: Vec<crate::proto::Snippet>,
     library_id: &str,
     last_sync: i64,
     last_sync_sequence: i64,
@@ -207,30 +207,37 @@ measured envelope: a non-zero cursor costs a few more bytes on the wire and
 the ceiling must account for it.
 
 The client ceiling is **3.5 MiB** (`DEFAULT_CLIENT_REQUEST_CEILING =
-3_584 * 1024`, `src/sync.rs:46`), deliberately below the server's 4 MiB gRPC
-limit (`snip-sync/src/lib.rs:113`).
+3_584 * 1024`, `src/sync.rs:55`), deliberately below the server's 4 MiB gRPC
+limit (`snip-sync/src/lib.rs:139`).
 
-Accounting is by **Prost encoded length**, not by item count:
+A batch is bounded by **two** independent limits. Size is measured by
+**Prost encoded length**; count is bounded by the server's per-request cap:
 
-- `sync_request_base_encoded_len` (`src/sync.rs:1522-1524`) measures the
+- `sync_request_base_encoded_len` (`src/sync.rs:1695-1702`) measures the
   envelope once — `SyncRequest::encoded_len()` with an empty snippet list
-  (`src/sync.rs:1496-1511`).
-- `snippet_field_encoded_len` (`src/sync.rs:1526-1531`) adds
+  (`src/sync.rs:1494-1509`).
+- `snippet_field_encoded_len` (`src/sync.rs:1704-1709`) adds
   `1 + varint_len + snippet.encoded_len()` per item, because `local_snippets`
   is a repeated message field (tag + length varint + payload).
+- `DEFAULT_MAX_SYNC_SNIPPETS_PER_REQUEST` (`src/sync.rs:1717`) mirrors the
+  server's `DEFAULT_MAX_SYNC_SNIPPETS` (`snip-sync/src/lib.rs:121`). The
+  server rejects a request carrying more snippets than that, so a byte
+  ceiling alone would let a library of many small snippets build a batch the
+  server refuses.
 
 Batches are built incrementally: tentatively append one snippet, measure, and
 either keep it or finalize the batch. The snippet list is sorted by id first so
-retry ordering is deterministic (`src/sync.rs:1552`). If a **single** snippet
+retry ordering is deterministic (`src/sync.rs:1767-1768`). If a **single** snippet
 exceeds the ceiling, the function returns `SyncFailureKind::RequestTooLarge`
-*before any batch is sent* (`src/sync.rs:1565-1577`). After an overflow split
+*before any batch is sent* (`src/sync.rs:1784-1792`). After an overflow split
 the new singleton is re-validated immediately, so an oversized item that
 follows a small one is caught before any remote mutation
-(`src/sync.rs:1599-1610`).
+(`src/sync.rs:1811-1826`). A batch is also finalized as soon as it reaches
+the snippet-count ceiling (`src/sync.rs:1832`).
 
 ### Upload Strategy — Zero / One / Many Batches
 
-`sync_prepared_encrypted_inner` (`src/sync.rs:541-721`) owns all three cases:
+`sync_prepared_encrypted_inner` (`src/sync.rs:599-793`) owns all three cases:
 
 | Batches | Transport | Rationale |
 |---------|-----------|-----------|
@@ -240,11 +247,11 @@ follows a small one is caught before any remote mutation
 
 All upload batches are sent before any response page is requested, so
 `has_more == false` on the first response can never truncate uploads
-(`src/sync.rs:449-460`).
+(`src/sync.rs:743-754`).
 
 ### Per-Record Refusals Do Not Abort the Batch
 
-`push_snippets_batch` (`src/sync.rs:915-961`) returns the number of records the
+`push_snippets_batch` (`src/sync.rs:994-1040`) returns the number of records the
 server refused:
 
 - `!inner.success && rejected == 0` → whole-request failure (auth, unknown
@@ -257,17 +264,17 @@ server refused:
   blocked every remaining batch.
 
 `PushSnippetsResponse` carries counts but no per-record ids, so those refusals
-fold into `skipped_count` only (`src/sync.rs:872-875`).
+fold into `skipped_count` only (`src/sync.rs:950-953`).
 
 ### Skipped-Id Accounting
 
-`accumulate_page` (`src/sync.rs:836-859`) extends the client's own skipped-id
+`accumulate_page` (`src/sync.rs:913-936`) extends the client's own skipped-id
 list with the server's `response.skipped_ids` before decrypting the page. The
 server reports rows it refused to store (validation failure, upsert failure, or
 an id already held under a different user or library); discarding them made
 `skipped_count` dishonest.
 
-`build_sync_response` (`src/sync.rs:862-890`) aggregates:
+`build_sync_response` (`src/sync.rs:939-969`) aggregates:
 
 ```
 total_skipped = all_skipped_ids.len() + push_rejected_count
@@ -291,16 +298,16 @@ sync request:
 
 - The server picks the filter from the request: a **non-zero** sequence
   selects the sequence form, anything else falls back to the timestamp form
-  (`snip-sync/src/lib.rs:1604-1609`). The cursor in the request *is* the
+  (`snip-sync/src/lib.rs:1745-1750`). The cursor in the request *is* the
   negotiation — there is no extra round trip.
 - The server answers `server_sequence` in **two** cases: the request carried a
   non-zero sequence, or the request carried **no cursor at all** (the
   bootstrap full sync). A **timestamp-only delta** is answered with **zero**:
   a delta does not deliver the library's whole history, so the client cannot
   adopt the watermark without skipping rows it never received
-  (`snip-sync/src/lib.rs:1670-1704`).
+  (`snip-sync/src/lib.rs:1811-1845`).
 - Which cursor the server is serving is **recorded** on the library as
-  `LibraryMeta.sync_cursor_kind` (`src/library/model.rs:96-102`), so the
+  `LibraryMeta.sync_cursor_kind` (`src/library/model.rs:62-68`), so the
   client can tell "the server sent no sequence" apart from "the sequence did
   not advance" without probing.
 - The timestamp cursor keeps advancing exactly as before, so a client that
@@ -312,7 +319,7 @@ sync request:
   would make the next sync ask for a sequence the new library never
   reached and skip its rows.
 
-`SequenceCursor` (`src/library/model.rs:154-174`) is the three-way decision:
+`SequenceCursor` (`src/library/model.rs:129-140`) is the three-way decision:
 `Keep`, `Advance(value)`, `Reset`.
 
 ### The Bootstrap Handshake — Three Request Shapes
@@ -328,21 +335,21 @@ protocol fields. No field was added, removed, or retyped.
 
 The only change to the server's answer rule is the third row: a request that
 carries no cursor at all is the bootstrap and is answered with the watermark
-(`snip-sync/src/lib.rs:1689-1704`). The bootstrap is the only shape that
+(`snip-sync/src/lib.rs:1830-1845`). The bootstrap is the only shape that
 delivers the library's **complete** history, so it is the only shape whose
 watermark a client may adopt.
 
 While the response is paginated the server echoes the request's own sequence
-cursor and does not advance the watermark (`snip-sync/src/lib.rs:1689-1690`),
+cursor and does not advance the watermark (`snip-sync/src/lib.rs:1830-1831`),
 the same way the timestamp watermark is withheld while rows remain
-(`snip-sync/src/lib.rs:1655-1668`).
+(`snip-sync/src/lib.rs:1796-1809`).
 
 ### The Client Cursor State Machine
 
-`LibraryMeta.sync_cursor_kind` (`src/library/model.rs:122-152`) records which
+`LibraryMeta.sync_cursor_kind` (`src/library/model.rs:62-68`) records which
 cursor the server is serving. The client turns that state into the request it
-sends (`request_cursors`, `src/sync_commands.rs:539-565`) and interprets the
-server's answer (`apply_server_sequence`, `src/sync_commands.rs:567-622`).
+sends (`request_cursors`, `src/sync_commands.rs:555-570`) and interprets the
+server's answer (`apply_server_sequence`, `src/sync_commands.rs:583-627`).
 
 | Recorded state | Request | Complete response, `server_sequence == 0` | Complete response, `server_sequence != 0` |
 |---|---|---|---|
@@ -361,11 +368,11 @@ Two consequences are worth stating explicitly:
   discards the rows the server returns, so the watermark covers rows the
   client never received. It also never bootstraps — a bootstrap would download
   the whole library for rows the client discards
-  (`src/sync_commands.rs:1064-1069`, `:1089-1120`).
+  (`src/sync_commands.rs:1063-1068`, `src/sync_commands.rs:1100-1102`).
 
 The client's stored cursor is written only after a **complete** response: the
 merge must have succeeded and the run must be free of skipped rows
-(`src/sync_commands.rs:1125-1141`). An interrupted sync therefore leaves the
+(`src/sync_commands.rs:1136-1145`). An interrupted sync therefore leaves the
 previous cursor in place, and the next sync re-requests the same range.
 
 ### The Zero-Watermark Rule
@@ -374,13 +381,13 @@ In the protocol, zero means "no sequence". An **empty** library therefore
 cannot report a zero watermark without being indistinguishable from a server
 that does not serve the sequence at all. The server reports the position
 **before the library's first row** — a minimum of 1 — instead
-(`snip-sync/src/lib.rs:1701`; `get_latest_sequence` returns
-`COALESCE(MAX(sequence), 0)`, `snip-sync/src/db.rs:919-929`).
+(`snip-sync/src/lib.rs:1842`; `get_latest_sequence` returns
+`COALESCE(MAX(sequence), 0)`, `snip-sync/src/db.rs:1107-1117`).
 
 This is safe because the delta filter is **inclusive** (`sequence >= value`,
-`snip-sync/src/db.rs:109-114`). The library's first row is issued with
+`snip-sync/src/db.rs:133-138`). The library's first row is issued with
 sequence 1 — the counter row starts at 0 and the first bump returns 1
-(`snip-sync/src/db.rs:294-314`) — so a client that adopted the reported
+(`snip-sync/src/db.rs:319-339`) — so a client that adopted the reported
 position of 1 still receives that row.
 
 The inclusive filter is also what makes the bootstrap safe without a
@@ -400,10 +407,10 @@ that must not be lost.
 
 The timestamp cursor is `visible_at`: the row's client-supplied logical time,
 clamped up to the library's watermark when the row is written
-(`snip-sync/src/db.rs:813-828`). The clamp is what keeps a row written by a
+(`snip-sync/src/db.rs:1009-1016`). The clamp is what keeps a row written by a
 device whose clock lags reachable — the server raises it to the watermark as
 of that write, so the row is delivered at a position the client has not
-passed (`snip-sync/src/db.rs:1302-1353` pins that behaviour).
+passed (`snip-sync/src/db.rs:1558-1580` pins that behaviour).
 
 What the clamp does not fix is the shape of the cursor itself: `visible_at` is
 a **position in time, not a receipt**. The client's stored timestamp cursor is
@@ -413,7 +420,7 @@ which rows the client holds.
 - A client that advances its cursor over rows it never received loses them. A
   push-only sync does exactly that: it discards the rows the server returns
   but still stores the response's `server_timestamp`
-  (`src/sync_commands.rs:1089-1108`). The filter `visible_at >= T` only ever
+  (`src/sync_commands.rs:1088-1107`). The filter `visible_at >= T` only ever
   looks forward, and the stored cursor never moves back, so those rows are
   unreachable on the timestamp path.
 - A row written by a device whose clock lags carries the watermark as of its
@@ -422,10 +429,10 @@ which rows the client holds.
   client's cursor.
 
 The sequence cursor closes both: the server assigns it per write
-(`snip-sync/src/db.rs:294-314`), so a row written by a lagging device still
+(`snip-sync/src/db.rs:319-339`), so a row written by a lagging device still
 carries a sequence above every cursor the client can hold, and a client only
 adopts a sequence watermark after a **complete** response it merged
-(`src/sync_commands.rs:1125-1141`).
+(`src/sync_commands.rs:1136-1145`).
 
 A client that stays on the timestamp path — because its server is too old to
 serve a sequence, or because it only ever syncs in the push direction — keeps
@@ -439,24 +446,24 @@ clears the stored sequence cursor and returns the recorded cursor kind to
 
 | Path | Source |
 |------|--------|
-| `LibraryManager::relink_server_library` | `src/library/manager.rs:605-625` |
-| `LibraryManager::unlink_server_library` | `src/library/manager.rs:632-646` |
-| Server-library re-created recovery | `src/sync_commands.rs:328-345` (`SequenceCursor::Reset`) |
+| `LibraryManager::relink_server_library` | `src/library/manager.rs:625-645` |
+| `LibraryManager::unlink_server_library` | `src/library/manager.rs:652-666` |
+| Server-library re-created recovery | `src/sync_commands.rs:336-347` (`SequenceCursor::Reset`) |
 
-`update_sync_cursors` (`src/library/manager.rs:696-719`) is the single write
+`update_sync_cursors` (`src/library/manager.rs:716-739`) is the single write
 path for all three cursors: the timestamp cursor, the recorded cursor kind,
 and the stored sequence cursor.
 
 ### Client Pagination
 
-`paginate_remaining` (`src/sync.rs:728-833`) fetches the remaining pages after
+`paginate_remaining` (`src/sync.rs:800-910`) fetches the remaining pages after
 the first response page. It stops when `has_more` is false or a page comes back
 empty. A hard bound of `MAX_PAGINATION_PAGES = 10_000`
-(`src/sync.rs:53`) aborts a buggy or malicious server that answers
+(`src/sync.rs:62`) aborts a buggy or malicious server that answers
 `has_more = true` forever.
 
 The offset advances by the number of rows actually returned
-(`src/sync.rs:641`, `:599`), not by the requested page size.
+(`src/sync.rs:656`, `:707`, `:896`), not by the requested page size.
 
 ### Server-Side Page Trimming
 
@@ -467,15 +474,15 @@ library whose rows happen to be large could be pushed successfully and then
 
 The server therefore trims each response page to the encoded byte budget:
 
-- `page_byte_ceiling` (`snip-sync/src/lib.rs:126-130`) =
+- `page_byte_ceiling` (`snip-sync/src/lib.rs:152-156`) =
   `grpc_ceiling − RESPONSE_ENVELOPE_RESERVE_BYTES (64 KiB) − envelope_bytes`.
-- `fit_page_to_byte_ceiling` (`snip-sync/src/lib.rs:140-165`) drops trailing
+- `fit_page_to_byte_ceiling` (`snip-sync/src/lib.rs:166-191`) drops trailing
   rows until the page fits, **always keeping at least one row** (returning an
   empty page would stall the client's pagination loop rather than make
   progress), and reports whether anything was dropped.
 - `has_more` is then `has_more_by_rows || truncated`
-  (`snip-sync/src/lib.rs:1594`), and the timestamp watermark is withheld
-  whenever rows remain (`snip-sync/src/lib.rs:1596-1599`).
+  (`snip-sync/src/lib.rs:1592`), and the timestamp watermark is withheld
+  whenever rows remain (`snip-sync/src/lib.rs:1594-1597`).
 
 ## Merge and Conflict Resolution
 
@@ -496,7 +503,7 @@ The server therefore trims each response page to the encoded byte budget:
 | `favorite` | **no** | local-only; preserved from the local copy on merge |
 
 `ProtoSnippet` is produced from a local `Snippet` by
-`impl From<&Snippet> for ProtoSnippet` (`src/sync_commands.rs:423-437`); the
+`impl From<&Snippet> for ProtoSnippet` (`src/sync_commands.rs:462-474`); the
 conversion drops `output`, `folders`, and `favorite` outright.
 
 ### Fingerprint
@@ -509,7 +516,7 @@ fn fingerprint(
 ) -> [u8; 32]
 ```
 
-SHA-256 over length-prefixed fields (`hash_field`, `src/sync_commands.rs:1135-1138`)
+SHA-256 over length-prefixed fields (`hash_field`, `src/sync_commands.rs:1359-1362`)
 plus `created_at`, `updated_at`, and the `deleted` flag. **`output`, `folders`,
 and `favorite` are not part of the fingerprint** — they are local-only and must
 not influence conflict resolution.
@@ -517,7 +524,7 @@ not influence conflict resolution.
 ### `choose_version` Ordering
 
 ```rust
-// src/sync_commands.rs:1121-1126
+// src/sync_commands.rs:1120-1125
 struct VersionKey {
     updated_at: i64,
     device_id: String,
@@ -529,7 +536,7 @@ fn choose_version(local: &Snippet, remote: &ProtoSnippet) -> VersionWinner
 ```
 
 `VersionWinner` is `Local | Remote | Equivalent`
-(`src/sync_commands.rs:1128-1133`). The decision order is:
+(`src/sync_commands.rs:1352-1357`). The decision order is:
 
 1. **Deletion wins outright.** `(local.deleted, remote.deleted)`:
    - `(true, false)` → `Local` (a local deletion is never resurrected)
@@ -543,26 +550,26 @@ fn choose_version(local: &Snippet, remote: &ProtoSnippet) -> VersionWinner
 
 The remote-tombstone arm of `merge_snippets` uses
 `updated_at: local.updated_at.max(server.updated_at)`
-(`src/sync_commands.rs:1510`), matching the local-tombstone arm
-(`src/sync_commands.rs:1536`). Taking the server timestamp verbatim would
+(`src/sync_commands.rs:1514`), matching the local-tombstone arm
+(`src/sync_commands.rs:1540`). Taking the server timestamp verbatim would
 lower the local timestamp whenever the tombstone is older, regressing the
 record below a watermark other clients already synced past. No resurrection is
 implied — the record is still marked deleted.
 
 ### Tombstone Handling in Both Directions
 
-`merge_snippets` (`src/sync_commands.rs:1261-1385`) has four arms per id:
+`merge_snippets` (`src/sync_commands.rs:1485-1609`) has four arms per id:
 
 | Situation | Result |
 |-----------|--------|
-| Remote tombstone wins over a live local | record kept as a local tombstone, `updated_at = max(local, remote)`, local `output`/`folders`/`favorite` preserved (`src/sync_commands.rs:1273-1293`) |
-| Remote live copy wins over a live local | remote fields win; local `output`/`folders`/`favorite` preserved; `created_at = min(local, remote)` (`src/sync_commands.rs:1294-1306`) |
-| Local tombstone wins over a live remote | local tombstone retained, `updated_at = max(local, remote)` (`src/sync_commands.rs:1307-1319`) |
-| Both tombstones | `Equivalent if local_snip.deleted` → the record is retired (`src/sync_commands.rs:1321`) |
+| Remote tombstone wins over a live local | record kept as a local tombstone, `updated_at = max(local, remote)`, local `output`/`folders`/`favorite` preserved (`src/sync_commands.rs:1497-1517`) |
+| Remote live copy wins over a live local | remote fields win; local `output`/`folders`/`favorite` preserved; `created_at = min(local, remote)` (`src/sync_commands.rs:1518-1530`) |
+| Local tombstone wins over a live remote | local tombstone retained, `updated_at = max(local, remote)` (`src/sync_commands.rs:1531-1543`) |
+| Both tombstones | `Equivalent if local_snip.deleted` → the record is retired (`src/sync_commands.rs:1545`) |
 
 **Server-only tombstones are dropped.** A tombstone for an id the local device
 never observed carries no local deletion to preserve, so it is discarded
-(`src/sync_commands.rs:1325-1331`) — the no-resurrection policy for deletions
+(`src/sync_commands.rs:1549-1555`) — the no-resurrection policy for deletions
 that were never synced to this device.
 
 **Local tombstones absent from the server response are retained.** The server
@@ -575,7 +582,7 @@ live copy would resurrect on the next sync that did cross the watermark. The
 tombstone is retained so it is re-uploaded until the server acknowledges it, at
 which point the id appears in `seen_ids` and the `Equivalent if
 local_snip.deleted` arm retires the record
-(`src/sync_commands.rs:1348-1367`).
+(`src/sync_commands.rs:1579-1590`).
 
 ### Conflict Counting
 
@@ -621,9 +628,9 @@ pub(crate) fn run_sync_with_limits(
 
 `run_sync` is `run_sync_with_limits(..., None)`. The direction is derived from
 the CLI flags: `push_only` → `Push`, `pull_only` → `Pull`, otherwise
-`Bidirectional` (`src/sync_commands.rs:676-682`). Push-only mode logs a warning
+`Bidirectional` (`src/sync_commands.rs:840-846`). Push-only mode logs a warning
 that remote changes from other devices will not be downloaded
-(`src/sync_commands.rs:684-689`).
+(`src/sync_commands.rs:848-853`).
 
 The run is: validate configuration → connect → health check → build the
 library manager → resolve the library list → server pre-flight → recovery
@@ -631,46 +638,46 @@ marker scan → per-library upload/pull/merge → aggregate counters.
 
 ### Configuration Gate
 
-`ensure_sync_configured` (`src/sync_commands.rs:469-479`) requires both
+`ensure_sync_configured` (`src/sync_commands.rs:629-639`) requires both
 `enabled` and a non-empty `api_key`; otherwise the run fails with
-`SyncFailureKind::NotConfigured` (`src/sync_commands.rs:691-696`).
+`SyncFailureKind::NotConfigured` (`src/sync_commands.rs:855-860`).
 
 ### Server Pre-Flight
 
-`src/sync_commands.rs:749-814`. For every library with no server linkage, the
+`src/sync_commands.rs:919-968`. For every library with no server linkage, the
 client creates the server library (name normalized to lowercase with spaces
-replaced by `-`, `src/sync_commands.rs:767`) and links it locally.
+replaced by `-`, `src/sync_commands.rs:932`) and links it locally.
 
 Pre-flight failures are **recorded as failed results**, not silently skipped:
 
 | Pre-flight failure | Result |
 |--------------------|--------|
-| `create_library` failed | `preflight_failures` → `status.failed += 1` (`src/sync_commands.rs:793-800`, `:811-814`) |
-| `link_server_library` failed | `preflight_failures` → `status.failed += 1` (`src/sync_commands.rs:779-785`) |
-| library file missing | recorded in the per-library loop (`src/sync_commands.rs:855-864`) |
-| library not linked to the server | recorded in the per-library loop (`src/sync_commands.rs:868-877`) |
-| fail-closed `load_library` | recorded in the per-library loop (`src/sync_commands.rs:879-887`) |
+| `create_library` failed | `preflight_failures` → `status.failed += 1` (`src/sync_commands.rs:958-965`, `src/sync_commands.rs:975-978`) |
+| `link_server_library` failed | `preflight_failures` → `status.failed += 1` (`src/sync_commands.rs:944-950`) |
+| library file missing | recorded in the per-library loop (`src/sync_commands.rs:1019-1028`) |
+| library not linked to the server | recorded in the per-library loop (`src/sync_commands.rs:1033-1042`) |
+| fail-closed `load_library` | recorded in the per-library loop (`src/sync_commands.rs:1044-1052`) |
 
 A silent `continue` used to leave `status.failed` at zero, exit 0, clear the
 pending generation, and never upload or retry the library. The per-library
 loop skips libraries already present in `results` so a library is not counted
-twice (`src/sync_commands.rs:844-847`).
+twice (`src/sync_commands.rs:1006-1011`).
 
 ### Recovery Marker Scan
 
-`check_and_complete_recovery_markers` (`src/sync_commands.rs:356-421`) scans
+`check_and_complete_recovery_markers` (`src/sync_commands.rs:390-455`) scans
 the libraries directory for `<library>.sync_recovery` markers
 (`recovery_marker_path`, `src/sync_commands.rs:50-52`) and replays recovery for
 each. A marker whose local library is missing is **preserved**, not deleted
-(`src/sync_commands.rs:391-394`); a corrupt marker is preserved and logged
-(`src/sync_commands.rs:414-417`).
+(`src/sync_commands.rs:425-428`); a corrupt marker is preserved and logged
+(`src/sync_commands.rs:448-450`).
 
 Libraries finished by the recovery path still increment the progress counter
-so the final line reaches its own denominator (`src/sync_commands.rs:832-840`).
+so the final line reaches its own denominator (`src/sync_commands.rs:997-1004`).
 
 ### Remote-Library Recovery
 
-`handle_library_not_found` (`src/sync_commands.rs:79-354`) runs when the server
+`handle_library_not_found` (`src/sync_commands.rs:79-388`) runs when the server
 answers `LibraryNotFound`:
 
 1. Locate or create the `<library>.sync_recovery` marker
@@ -678,15 +685,15 @@ answers `LibraryNotFound`:
    `Creating | RemoteCreated | Linked`, `src/sync_commands.rs:35-40`).
 2. **Verify identity.** The marker's schema, normalized local library name,
    file stem, and local library id must all match the current local library
-   (`src/sync_commands.rs:146-164`). A mismatch fails closed rather than
+   (`src/sync_commands.rs:164-178`). A mismatch fails closed rather than
    recreating a remote library for the wrong local one.
 3. **Match the remote library.** If the marker has no server id, list the
    remote libraries and match by normalized name. Exactly one match is
-   accepted; **ambiguity fails closed** (`src/sync_commands.rs:234-261`); zero
+   accepted; **ambiguity fails closed** (`src/sync_commands.rs:267-279`); zero
    matches create a new remote library.
 4. **Relink and persist.** `relink_server_library` updates the local linkage
-   and the marker advances to `Linked` (`src/sync_commands.rs:273-287`).
-5. **Retry the sync** against the new server id (`src/sync_commands.rs:290-293`).
+   and the marker advances to `Linked` (`src/sync_commands.rs:291-311`).
+5. **Retry the sync** against the new server id (`src/sync_commands.rs:314-317`).
 6. **Gate the watermark and the marker removal on `skipped_count == 0`.**
    `success` does not imply a clean upload: the server reports refused rows in
    `skipped_ids` without flipping it, and a freshly re-created library returns
@@ -695,7 +702,7 @@ answers `LibraryNotFound`:
    be retried (`src/sync_commands.rs:299-319`).
 
 A failed `update_last_sync` during recovery is itself recorded as a failed
-result (`src/sync_commands.rs:310-312`).
+result (`src/sync_commands.rs:336-347`).
 
 ### Merge and Save
 
@@ -713,12 +720,12 @@ The conflict list is computed first (`overwritten_by_remote`), then
 `merge_snippets` runs, then `library::save_library` writes the result.
 `save_library` uses an atomic rename, so the original file is always safe on
 failure — no explicit backup/restore is needed here. The returned backup slot
-is always `None` (`src/sync_commands.rs:633-642`).
+is always `None` (`src/sync_commands.rs:806`).
 
 The merge is sorted by `(Reverse(updated_at), Reverse(local_version_key))` with
 `sort_by_cached_key`, which computes each snippet's version key once (O(n)
 hashes) instead of re-running the full SHA-256 fingerprint on every comparison
-(O(n log n) hashes per sync) (`src/sync_commands.rs:1369-1379`).
+(O(n log n) hashes per sync) (`src/sync_commands.rs:1368-1378`).
 
 ## Result and Counter Semantics
 
@@ -734,23 +741,23 @@ struct SyncStatus {
 
 | Counter | Meaning | Source |
 |---------|---------|--------|
-| `pushed` | libraries whose upload completed (Push mode) | `src/sync_commands.rs:1099` |
-| `pushed` | **also** incremented in Pull mode for every successfully merged library, even though nothing was uploaded — a log-label quirk; the counter is only consumed by the `tracing::info!("Sync complete")` line (`src/sync_commands.rs:1030-1032`, `:1103-1109`) | |
-| `pulled` | server snippets merged into the local library | `src/sync_commands.rs:603-607`, `:945`, `:1033` |
-| `conflicts` | ids whose **server copy won** the merge | `src/sync_commands.rs:949-955`, `:1037-1043` |
+| `pushed` | libraries whose upload completed (Push mode) | `src/sync_commands.rs:1103` |
+| `pushed` | **also** incremented in Pull mode for every successfully merged library, even though nothing was uploaded — a log-label quirk; the counter is only consumed by the `tracing::info!("Sync complete")` line (`src/sync_commands.rs:1254-1257`, `src/sync_commands.rs:1327-1333`) | |
+| `pulled` | server snippets merged into the local library | `src/sync_commands.rs:1147`, `:1257` |
+| `conflicts` | ids whose **server copy won** the merge | `src/sync_commands.rs:1150-1158`, `src/sync_commands.rs:1260-1268` |
 | `failed` | libraries that failed, were skipped, or dropped records | see below |
 
 `failed` is incremented for:
 
-- every pre-flight failure (`:812`)
-- a missing library file (`:857`)
-- an unlinked library (`:870`)
-- a fail-closed `load_library` (`:883`)
-- any recovery-path failure (`:98`, `:112`, `:131`, `:142`, `:161`, `:173`, `:183`, `:191`, `:203`, `:228`, `:240`, `:257`, `:268`, `:276`, `:284`, `:310`, `:322`, `:340`, `:346`, `:350`)
-- a `sync_encrypted` transport error (`:1006`, `:1089`)
-- a `response.success == false` response (`:983`, `:1066`)
-- a `merge_and_save` error (`:977`, `:1061`)
-- **`skipped_count > 0`** (`:922` Push mode, `:968` Bidirectional, `:1052` Pull mode)
+- every pre-flight failure (`src/sync_commands.rs:975-978`)
+- a missing library file (`src/sync_commands.rs:1021`)
+- an unlinked library (`src/sync_commands.rs:1035`)
+- a fail-closed `load_library` (`src/sync_commands.rs:1048`)
+- any recovery-path failure (the `handle_library_not_found` recovery path, `src/sync_commands.rs:79-88`)
+- a `sync_encrypted` transport error (the per-library arms of `run_sync`, `src/sync_commands.rs:1208-1210`)
+- a `response.success == false` response (the per-library arms of `run_sync`, `src/sync_commands.rs:1184-1187`)
+- a `merge_and_save` error (the per-library arms of `run_sync`, `src/sync_commands.rs:1178-1182`)
+- **`skipped_count > 0`** (`src/sync_commands.rs:1114` Push mode, `src/sync_commands.rs:1170` Bidirectional, `src/sync_commands.rs:1276` Pull mode)
 
 ### The `skipped_count` Rule
 
@@ -758,20 +765,20 @@ struct SyncStatus {
 
 - **Push mode**: the library counts as `pushed` (the upload reached the server
   either way) *and* as `failed` when records were skipped; the per-library
-  result is `false` (`src/sync_commands.rs:910-932`).
+  result is `false` (`src/sync_commands.rs:1093-1124`).
 - **Bidirectional mode**: the library counts as `failed` and the per-library
-  result is `false` (`src/sync_commands.rs:957-974`). `conflicts` is **not**
+  result is `false` (`src/sync_commands.rs:1159-1176`). `conflicts` is **not**
   incremented for skips — a skipped record is an encryption failure, a
   server-refused row, or a decryption failure, not two devices racing.
 - **Pull mode**: same as bidirectional for the failure accounting
-  (`src/sync_commands.rs:1045-1058`).
+  (`src/sync_commands.rs:1269-1282`).
 
 `last_sync` is only advanced when `!has_failures`
-(`src/sync_commands.rs:917-920`, `:939-943`, `:1025-1029`), so skipped records
+(`src/sync_commands.rs:1104-1113`, `src/sync_commands.rs:1136-1145`, `src/sync_commands.rs:1244-1253`), so skipped records
 are retried on the next sync.
 
 A run with `status.failed > 0` returns
-`SyncFailureKind::PartialSyncFailure` (`src/sync_commands.rs:1111-1118`).
+`SyncFailureKind::PartialSyncFailure` (`src/sync_commands.rs:1337-1344`).
 
 ## Failure Classification
 
@@ -790,8 +797,8 @@ pub enum FailureClass {
 }
 ```
 
-`FailureClass::from_error` (`src/sync_failure.rs:36-119`) maps every
-`SyncFailureKind` (21 variants, `src/error.rs:30-73`) onto exactly one class:
+`FailureClass::from_error` (`src/sync_failure.rs:36-120`) maps every
+`SyncFailureKind` (21 variants, `src/error.rs:30-78`) onto exactly one class:
 
 | `SyncFailureKind` | `FailureClass` |
 |-------------------|----------------|
@@ -828,7 +835,7 @@ Only `Transient` and `Internal` allow automatic retry
 (`src/sync_failure.rs:147-149`); `Configuration` is *deferred* — it waits for
 the user to fix something (`src/sync_failure.rs:151-153`).
 
-`add_batch_context` (`src/sync.rs:1628-1647`) adds a `batch N/M` prefix while
+`add_batch_context` (`src/sync.rs:1852-1871`) adds a `batch N/M` prefix while
 **preserving the original classification**. Re-wrapping every kind as
 `SyncRequestFailed` would classify persistent server-side faults (e.g. gRPC
 `internal`, which maps to `Runtime` → `Internal`) as `Transient` and retry them
@@ -838,12 +845,12 @@ forever instead of escalating.
 
 | Limit | Value | Source |
 |-------|-------|--------|
-| Client request byte ceiling | 3.5 MiB (`3_584 * 1024`) | `src/sync.rs:46` |
-| Server gRPC message ceiling | 4 MiB | `snip-sync/src/lib.rs:113` |
-| Server max request page size | 1 000 rows | `snip-sync/src/lib.rs:117` |
-| Server max encrypted payload | 1 MiB | `snip-sync/src/lib.rs:102`, enforced at `:880-885` |
-| Response envelope reserve | 64 KiB | `snip-sync/src/lib.rs:121` |
-| Client pagination page bound | 10 000 pages | `src/sync.rs:53` |
+| Client request byte ceiling | 3.5 MiB (`3_584 * 1024`) | `src/sync.rs:55` |
+| Server gRPC message ceiling | 4 MiB | `snip-sync/src/lib.rs:139` |
+| Server max request page size | 1 000 rows | `snip-sync/src/lib.rs:143` |
+| Server max encrypted payload | 1 MiB | `snip-sync/src/lib.rs:114`, enforced at `:1035-1038` |
+| Response envelope reserve | 64 KiB | `snip-sync/src/lib.rs:147` |
+| Client pagination page bound | 10 000 pages | `src/sync.rs:62` |
 | Client default page size | `sync_limit_value()` → 1 000 | `src/config/sync_settings.rs:196-198` |
 
 The encrypted-payload cap exists so a single record can always be transported:

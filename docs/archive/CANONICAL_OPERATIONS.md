@@ -7,7 +7,7 @@
 > (start at `architecture/overview.md` § Deep-Dive Index) and in the live source.
 > Retained for traceability of the single-canonical-entry-point analysis.
 
-> Generated: Phase 06A Workstream D
+> Generated during the canonical-entry-point documentation pass.
 > Purpose: Single source of truth for every behavior-critical operation, its canonical
 > implementation, all callers/adapters, and any semantic deviations.
 >

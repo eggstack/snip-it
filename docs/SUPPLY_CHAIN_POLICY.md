@@ -44,8 +44,9 @@ The project uses `cargo-deny` (configuration in `deny.toml` at the workspace roo
 for advisories, licenses, bans, and sources, plus `cargo-audit` with the mirror
 configuration in `.cargo/audit.toml`. Both run through
 `scripts/check-advisories.sh`, which is a **blocking CI step**
-(`.github/workflows/ci.yml`, job `advisory-gate`). The policy for suppressions is
-[ADR-0003](../plans/adrs/ADR-0003-advisory-remediation-and-suppression-policy.md).
+(`.github/workflows/ci.yml`, job `advisory-gate`). The policy for suppressions is that every suppressed advisory carries
+its own justification, review date, and removal condition in `deny.toml`
+(see [Advisory Settings](#advisory-settings)).
 
 ### Advisory Settings
 

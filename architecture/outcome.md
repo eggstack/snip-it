@@ -80,7 +80,7 @@ The constants live in `outcome::exit_code` (`src/outcome.rs:48-72`).
 ## Exit code 10 — the one code without an outcome
 
 
-`exit_on_repair_status()` (`src/main.rs:401-414`) maps
+`exit_on_repair_status()` (`src/main.rs:415-428`) maps
 `commands::repair_cmd::RepairExitStatus` straight to a process exit code and
 calls `std::process::exit` **inside** the handler:
 
@@ -96,7 +96,7 @@ usage error, and scripts must be able to distinguish the two
 (`src/main.rs:395-400`).
 
 Because the exit happens inside the handler, `handle_repair`
-(`src/main.rs:458-462`) never returns and there is deliberately **no**
+(`src/main.rs:471-475`) never returns and there is deliberately **no**
 `CliOutcome` variant for it. A reviewer looking for "the variant that maps to
 10" in `src/outcome.rs` will not find one — that is by design, not an
 omission.
@@ -119,14 +119,14 @@ impl CliOutcome {
 }
 ```
 
-`main()` performs the final conversion (`src/main.rs:1055-1070`):
+`main()` performs the final conversion (`src/main.rs:1078-1122`):
 
 | Handler result | Behavior | Source |
 |----------------|----------|--------|
-| `Ok(CliOutcome::Success)` | fall through, exit 0 | `src/main.rs:1056` |
-| `Ok(other)` | `std::process::exit(other.exit_code())` | `src/main.rs:1061` |
-| `Err(SnipError::UsageError)` | `eprintln!("error: {e}")` then exit 2 | `src/main.rs:1063-1074` |
-| `Err(SnipError)` | `eprintln!("error: {e}")` then exit 1 | `src/main.rs:1063-1074` |
+| `Ok(CliOutcome::Success)` | fall through, exit 0 | `src/main.rs:1097` |
+| `Ok(other)` | `std::process::exit(other.exit_code())` | `src/main.rs:1102` |
+| `Err(SnipError::UsageError)` | `eprintln!("error: {e}")` then exit 2 | `src/main.rs:1111-1115` |
+| `Err(SnipError)` | `eprintln!("error: {e}")` then exit 1 | `src/main.rs:1104-1115` |
 
 There is no `From<SnipError> for CliOutcome`. A handler that wants code 3, 4,
 5, 6, 7, or 9 returns the matching `CliOutcome` variant instead of
@@ -138,12 +138,12 @@ Two command paths bypass `CliOutcome` entirely and call `std::process::exit`
 themselves:
 
 - `repair` / `data repair` — exit 1 or 10 via `exit_on_repair_status`
-  (`src/main.rs:401-414`, `src/main.rs:458-462`).
+  (`src/main.rs:415-428`, `src/main.rs:471-475`).
 - `run` (exact and TUI) — exit the child's code (fallback 8) after a failed
-  execution (`src/main.rs:545`, `src/main.rs:569`).
+  execution (`src/main.rs:571`, `src/main.rs:595`).
 
 `snp clip` does **not** propagate the child's exit code: the exact path
-returns `CliOutcome::Success` unconditionally (`src/main.rs:589`) and the TUI
+returns `CliOutcome::Success` unconditionally (`src/main.rs:610-614`) and the TUI
 path returns `SnipResult<()>`, so a clipboard failure surfaces as
 `Err(SnipError)` → exit 1, not as the child's code.
 
@@ -171,7 +171,7 @@ and `Err(SnipError)` to exit 1 (`SnipError::UsageError` to exit 2).
 ## Non-Exhaustive
 
 
-`CliOutcome` is marked `#[non_exhaustive]` (`src/outcome.rs:17`), allowing
+`CliOutcome` is marked `#[non_exhaustive]` (`src/outcome.rs:18`), allowing
 future variant additions without breaking downstream callers.
 
 ## JSON output (machine-readable emitters)
@@ -185,12 +185,12 @@ is the authoritative field-level reference; this is the emitter index.
 |---|---|---|---|
 | `snp list --json` | `--json` | Bare **array** of snippet objects (`description`, `command`, `output`, `tags`, `folders`, `favorite`) — no wrapper | none |
 | `snp get --json` | `--json` | Object: `schema`, `id`, `description`, `command`, `expanded`, `tags`, `library`, `library_id` (`src/commands/get_cmd.rs:66-77`) | `schema: 1` |
-| `snp status --json` | `--json` | Object: `StatusSnapshot` (`src/status_snapshot.rs:17-29`) | `schema: u32` |
+| `snp status --json` | `--json` | Object: `StatusSnapshot` (`src/status_snapshot.rs:18-29`) | `schema: u32` |
 | `snp doctor --report json` | `--report json` | Object: diagnostic report with findings + remediation | per report |
 | `snp validate --json` | `--json` | Object: `ValidationReport` — `schema_version`, `tool_version`, `strict_mode`, … (`src/commands/validate_cmd.rs:60-63`) | `schema_version: "1.0.0"` (string) |
-| `snp backup --json` | `--json` | Object: `BackupManifest` (`src/commands/backup_archive.rs:349-355`) | `schema: 1` |
-| `snp restore --json` | `--json` | Object: restore plan/result (`mode`, `manifest_schema`, `manifest_version`, `files_in_backup`, …) (`src/commands/restore_cmd.rs:1094-1098`) | `manifest_schema` (from the manifest) |
-| `snp repair --json` | `--json` | Object: `items`, `backups`, `applied`, `skipped`, `failed`, `exit_status` (`src/commands/repair_cmd.rs:997-1005`) | `exit_status` string |
+| `snp backup --json` | `--json` | Object: `BackupManifest` (`src/commands/backup_archive.rs:370-376`) | `schema: 1` |
+| `snp restore --json` | `--json` | Object: restore plan/result (`mode`, `manifest_schema`, `manifest_version`, `files_in_backup`, …) (`src/commands/restore_cmd.rs:1120-1129`) | `manifest_schema` (from the manifest) |
+| `snp repair --json` | `--json` | Object: `items`, `backups`, `applied`, `skipped`, `failed`, `exit_status` (`src/commands/repair_cmd.rs:1119-1135`) | `exit_status` string |
 | `snp import --report json` | `--report json` | Object: import report (`analysis_mode`, `duplicates`, `diagnostics`, `normalizations`, `detected_capabilities`) | per report |
 | Local MCP tools | — | JSON object in `structuredContent` **and** a text content item | per tool |
 
@@ -209,7 +209,7 @@ Rules that hold for every emitter (from `docs/JSON_SCHEMAS.md`):
 `repair --json` is the only emitter that also reports the repair exit status
 inline (`exit_status` ∈ `clean` / `repaired` / `partial_failure` /
 `unsafe_only` / `findings_safe` / `dry_run`,
-`src/commands/repair_cmd.rs:1007-1014`).
+`src/commands/repair_cmd.rs:232-240`).
 
 ## Tests
 
@@ -347,7 +347,7 @@ Authoritative refs: `docs/EXIT_CODES.md`, `docs/CLI_EXITCODE_STREAM_POLICY.md`.
   should return `ValidationFailed` (6), not try to produce 2.
 - **`ExecutionFailed { child_code: None }` is 8**, but the `run` paths bypass
   `CliOutcome` and exit directly with the child's code
-  (`src/main.rs:545`, `src/main.rs:569`). `snp clip` never propagates a
+  (`src/main.rs:571`, `src/main.rs:595`). `snp clip` never propagates a
   child's code — it exits 1 on error.
 - **JSON output has no shared envelope.** `list --json` is a bare array;
   `get --json` is a bare object; `repair --json` is an object with an
@@ -358,11 +358,11 @@ Authoritative refs: `docs/EXIT_CODES.md`, `docs/CLI_EXITCODE_STREAM_POLICY.md`.
 ## Key Files
 
 
-- `src/outcome.rs` — `CliOutcome` (`:16-40`), `exit_code::*` 0–10 (`:46-70`), `exit_code()` mapper (`:72-91`), `ColorPolicy` / `OutputMode` / `OutputContext` (`:95-149`), guards (`:151-272`), tests (`:274-376`)
-- `src/main.rs` — the outcome → process boundary (`:1018-1033`) and the exit-10 path (`:375-388`)
-- `src/commands/repair_cmd.rs:1007-1014` — the `repair --json` `exit_status` mapping
+- `src/outcome.rs` — `CliOutcome` (`:18-42`), `exit_code::*` 0–10 (`:48-72`), `exit_code()` mapper (`:76`), `ColorPolicy` / `OutputMode` / `OutputContext` (`:97-151`), guards (`:200-212`), tests (`:277`)
+- `src/main.rs` — the outcome → process boundary (`src/main.rs:1096-1117`) and the exit-10 path (`src/main.rs:415-428`)
+- `src/commands/repair_cmd.rs:1119-1160` — the `repair --json` `exit_status` mapping
 - `src/commands/get_cmd.rs:66-77` — the versioned `get --json` object
-- `src/commands/list_cmd.rs:150-163` — the bare-array `list --json` shape
+- `src/commands/list_cmd.rs:157-172` — the bare-array `list --json` shape
 - `docs/EXIT_CODES.md` — the stable code table and child-code rules
 - `docs/CLI_EXITCODE_STREAM_POLICY.md` — per-command streams, implemented vs aspirational
 - `docs/JSON_SCHEMAS.md` — authoritative per-command JSON field schemas

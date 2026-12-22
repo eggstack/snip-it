@@ -17,7 +17,7 @@ single-file checkout.
 
 ## CLI surface
 
-`ListArgs` (`list_cmd.rs:9`), `snp list` (alias `l`):
+`ListArgs` (`list_cmd.rs:7`), `snp list` (alias `l`):
 
 | Flag | Type | Default | Meaning |
 |------|------|---------|---------|
@@ -30,13 +30,13 @@ single-file checkout.
 | `--sort` | `SnippetSort` | `Relevance` | Sort mode for snippet ordering |
 | `--favorites-first` | bool | `false` | Favorites rank first |
 
-`src/main.rs:517-537` maps the json/csv flags to
+`src/main.rs:532-552` maps the json/csv flags to
 `ListFormat::{Json,Csv,Default}` and builds
 `SortOptions{mode, favorites_first}` (always `Some`).
 
 ## Flow / steps
 
-`run()` (`list_cmd.rs:51`):
+`run()` (`list_cmd.rs:49`):
 
 1. **Warn on flag conflict** — `--config` together with `--library` prints
    `warning: --library is ignored when --config is set` to stderr
@@ -52,23 +52,23 @@ single-file checkout.
      CSV): an empty stdout is indistinguishable from a truncated stream, so a
      consumer must always be able to parse what it receives.
 3. **Filter** (`list_cmd.rs:106-119`): with a filter, call the shared match
-   primitive `selector::score_fuzzy_matches` (`list_cmd.rs:107-108`) over
+   primitive `selector::score_fuzzy_matches` (`list_cmd.rs:108-109`) over
    `SearchFields::with_output()` / `fuzzy_default()`
    (`list_cmd.rs:92-96`); without a filter, every non-deleted snippet is
    collected directly (`list_cmd.rs:111-119`). Deleted tombstones are
    excluded by the primitive in both cases (`src/selector.rs:221`,
    `src/selector.rs:228-230`).
-4. **Sort** (`list_cmd.rs:125-156`): collect indices, load `UsageIndex`
-   **only** for `LastUsed`/`MostUsed` (`list_cmd.rs:130-142`),
-   `rank_snippets(indices, snippets, scores, usage, opts)` (`list_cmd.rs:143`),
-   then reorder by rank map (stable, total order, `list_cmd.rs:150-155`).
-5. **Render** (`list_cmd.rs:158-223`): JSON (`description/command/output/tags/folders/favorite`
-   per item, pretty, `list_cmd.rs:159-182`); CSV (header + `csv_escape`,
-   `list_cmd.rs:183-198`); Default (colored `-----` separators,
+4. **Sort** (`list_cmd.rs:131-162`): collect indices, load `UsageIndex`
+   **only** for `LastUsed`/`MostUsed` (`list_cmd.rs:129-141`),
+   `rank_snippets(indices, snippets, scores, usage, opts)` (`list_cmd.rs:142`),
+   then reorder by rank map (stable, total order, `list_cmd.rs:149-154`).
+5. **Render** (`list_cmd.rs:157-222`): JSON (`description/command/output/tags/folders/favorite`
+   per item, pretty, `list_cmd.rs:158-181`); CSV (header + `csv_escape`,
+   `list_cmd.rs:182-197`); Default (colored `-----` separators,
    description: command, `Output:` 80-char summary via `OutputPresentation`,
-   `Tags:`, `list_cmd.rs:199-222`).
+   `Tags:`, `list_cmd.rs:198-221`).
 
-`csv_escape` (`list_cmd.rs:227`): prefixes `= + - @`-leading fields with `\t`
+`csv_escape` (`list_cmd.rs:226`): prefixes `= + - @`-leading fields with `\t`
 (formula-injection defense), then quotes fields containing
 `, " \n \r \t` with `""` doubling.
 
@@ -91,7 +91,7 @@ snippets a query selects.
 - **Cross-library order is global relevance over the merged set.** With
   `--library all --filter`, the libraries are merged first and the merged set
   is scored and ranked by `sort::rank_snippets` under `SnippetSort::Relevance`
-  (`list_cmd.rs:143-149`). `snp get --query --library all` uses the other
+  (`list_cmd.rs:142-148`). `snp get --query --library all` uses the other
   order family (library → description → snippet ID) by design; within a
   **single** library the two orders coincide.
 
@@ -99,11 +99,11 @@ snippets a query selects.
 
 `list` resolves through `commands::load_readonly_snippets`
 (`list_cmd.rs:73`), which calls `library::readonly_library_sources`
-(`src/commands/mod.rs:176`). That resolver performs no migration and
+(`src/library/manager.rs:930`). That resolver performs no migration and
 creates no files or directories.
 
 **This is a behavior change.** Before the fix, `list` resolved through
-`get_library_path` (`src/commands/mod.rs:92`), which calls the *mutating*
+`get_library_path` (`src/commands/mod.rs:93`), which calls the *mutating*
 `ensure_library_mode()`. On a legacy single-file checkout a plain
 `snp list` created `libraries/`, copied the legacy file (leaving the
 original behind as a second, now-inert copy), wrote `libraries.toml`, and
@@ -112,16 +112,16 @@ bumped the generation — a migration caused purely by a read.
 ## Library scope
 
 `--library all` is supported by `list`. The literal `"all"` is matched by
-`LibraryManager::resolve_readonly_sources` (`src/library/manager.rs:295-336`),
+`LibraryManager::resolve_readonly_sources` (`src/library/manager.rs:298-339`),
 which `load_readonly_snippets` reaches via
-`library::readonly_library_sources` (`src/commands/mod.rs:176`), so it means
+`library::readonly_library_sources` (`src/library/manager.rs:930`), so it means
 the same thing here as on `snp get`, exact-mode `run`/`clip`/`edit`, and MCP.
 (The *selector* paths — `snp get`, exact-mode `run`/`clip`/`edit` — own the
 keyword in `LibraryScope::from_filter_arg`, `src/selector.rs:65`; both layers
 agree that `"all"` means "every visible library".)
 
 Scope semantics of `readonly_library_sources`
-(`src/library/manager.rs:932`):
+(`src/library/manager.rs:930`):
 
 | `--library` | Result |
 |-------------|--------|
@@ -131,14 +131,14 @@ Scope semantics of `readonly_library_sources`
 
 A library actually *named* `all` can no longer be created:
 `validate_library_name` rejects the reserved name
-(`src/library/model.rs:247-252`).
+(`src/library/model.rs:279-289`).
 
 ## Mutation vs read-only
 
 Read-only. No gate, no lock, no save, no clipboard, no runtime. The
 command does not call `gate_mutation_on_interrupted_transactions()`.
 
-`src/main.rs:941-955` classifies `Commands::List(_)` (`:946`) under
+`src/main.rs:967-982` classifies `Commands::List(_)` (`src/main.rs:969`) under
 `StartupRecoveryPolicy::SuppressReadOnly` + `StartupServices::Minimal`, so
 startup recovery is suppressed and no network service is started.
 
@@ -200,12 +200,12 @@ JSON serialization failure is a `runtime_error` (`list_cmd.rs:175-180`).
 - `src/sort.rs` — `rank_snippets` and `SnippetSort` ordering modes.
 - `src/library/manager.rs` — `readonly_library_sources` and
   `resolve_readonly_sources`, the scope resolver.
-- `src/main.rs` — dispatch (`src/main.rs:517-537`) and the read-only
-  startup classification (`src/main.rs:941-955`).
+- `src/main.rs` — dispatch (`src/main.rs:532-552`) and the read-only
+  startup classification (`src/main.rs:967-982`).
 
 ## File / line references
 
 - `ListArgs`: `src/commands/list_cmd.rs:7`; `ListFormat`: `:34`
-- `run`: `:49`; read-only load: `:73`; filter block: `:106-119`; sort block: `:125`
-- renderers: `:158-223`; `csv_escape`: `:227`
-- dispatch: `src/main.rs:517-537`
+- `run`: `:49`; read-only load: `:60-87`; filter block: `:106-119`; sort block: `:154`
+- renderers: `:157-222`; `csv_escape`: `:226`
+- dispatch: `src/main.rs:532-552`

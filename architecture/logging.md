@@ -23,17 +23,17 @@ Two artifacts live under the config directory and are easy to confuse:
 | Diagnostic log | `<config>/logs/snp.log.YYYY-MM-DD` | `tracing` subscriber, non-blocking | Free-form operational events |
 | Audit trail | `<config>/audit.log` | `audit_log()`, synchronous append | Structured record of snippet mutations |
 
-## Startup service levels (`src/main.rs:941`)
+## Startup service levels (`src/main.rs:965`)
 
 `command_behavior()` assigns the startup recovery policy **and** the
 logging/audit service level in one match, so the two cannot drift
-(`src/main.rs:936-939`). `StartupServices` has exactly two variants
-(`src/main.rs:928-931`).
+(`src/main.rs:965-966`). `StartupServices` has exactly two variants
+(`src/main.rs:952-955`).
 
 | Level | Commands | Startup behaviour |
 |-------|----------|-------------------|
-| `Minimal` (`src/main.rs:929`) | Read-only: `version`, `list`, `select`, `status`, `mcp`, `get`, `validate`, `backup`, `library list/show`; dry runs (`restore --dry-run`, `repair --dry-run`, `import pet --dry-run`); the read-only `data` subgroup (`data validate\|status\|backup`, `data restore --dry-run`, `data repair --dry-run`) | No `init_default_file_logging()` (`src/main.rs:1062`), no `log_startup_info()` (`:1065-1067`) |
-| `Logging` (`src/main.rs:930`) | Mutations (`new`, `run`, `clip`, `search`, `edit`, `import`, `repair`, `restore`, `premade`, mutating `library`); explicit sync (`sync`, `cron`, `register`); the internal worker (`auto-sync-worker`); config/setup (`update`, `self-replace`, `doctor`, `completions`, `shell`, `keybindings`); the default no-subcommand TUI | `init_default_file_logging()` (`src/main.rs:1063`) + `log_startup_info()` (`:1066`), and `log_shutdown_info()` on every exit path (`:1077`, `:1084`, `:1097`) |
+| `Minimal` (`src/main.rs:953`) | Read-only: `version`, `list`, `select`, `status`, `mcp`, `get`, `validate`, `backup`, `library list/show`; dry runs (`restore --dry-run`, `repair --dry-run`, `import pet --dry-run`); the read-only `data` subgroup (`data validate\|status\|backup`, `data restore --dry-run`, `data repair --dry-run`) | No `init_default_file_logging()` (`src/main.rs:1084-1086`), no `log_startup_info()` (`:1088-1090`) |
+| `Logging` (`src/main.rs:954`) | Mutations (`new`, `run`, `clip`, `search`, `edit`, `import`, `repair`, `restore`, `premade`, mutating `library`); explicit sync (`sync`, `cron`, `register`); the internal worker (`auto-sync-worker`); config/setup (`update`, `self-replace`, `doctor`, `completions`, `shell`, `keybindings`); the default no-subcommand TUI | `init_default_file_logging()` (`src/main.rs:1086`) + `log_startup_info()` (`:1089`), and `log_shutdown_info()` on every exit path (`:1100`, `:1107`, `:1120`) |
 
 Because `init_default_file_logging()` never runs, `Minimal` commands never
 create `<config>/logs/`, never create `snp.log.*`, and never create
@@ -42,7 +42,7 @@ the config directory for their own reasons — see
 [cli.md](cli.md) for the command-level contract.)
 Note that the `Minimal` group's suppression of **startup recovery** is a
 separate mechanism: it is the recovery *policy* (`StartupRecoveryPolicy::SuppressReadOnly`,
-`src/main.rs:957`) that is checked at `src/main.rs:1069`, not the service
+`src/auto_sync/notification.rs:194`) that is checked at `src/main.rs:1092`, not the service
 level.
 
 `log_shutdown_info()` flushes the non-blocking writer by dropping the worker
@@ -53,28 +53,28 @@ process exits.
 
 ### `init_logging(config)` (`src/logging.rs:104`)
 
-1. **Idempotence guard** (`:105-111`): if `LOG_GUARD` already holds a guard,
+1. **Idempotence guard** (`src/logging.rs:105-110`): if `LOG_GUARD` already holds a guard,
    return `Ok(())` immediately. `LOG_GUARD` is a
-   `LazyLock<Mutex<Option<WorkerGuard>>>` (`:45-46`); the guard must stay
+   `LazyLock<Mutex<Option<WorkerGuard>>>` (`src/logging.rs:45-46`); the guard must stay
    alive for the process lifetime, because dropping it stops the file
    writes.
-2. **Directory** (`:115-124`): `create_dir_all(log_dir)`, then on Unix
+2. **Directory** (`src/logging.rs:115-124`): `create_dir_all(log_dir)`, then on Unix
    `set_permissions` to `0o700`. Failures return `SnipError::io_error`.
-3. **Appender** (`:126`): `tracing_appender::rolling::daily(log_dir,
+3. **Appender** (`src/logging.rs:125`): `tracing_appender::rolling::daily(log_dir,
    &config.file_name)`.
-4. **Non-blocking writer** (`:128`): `tracing_appender::non_blocking(...)`
+4. **Non-blocking writer** (`src/logging.rs:127`): `tracing_appender::non_blocking(...)`
    returns the writer plus a `WorkerGuard`, which is stored in `LOG_GUARD`
-   at `:156`.
-5. **Filter** (`:130-138`): see [Filter selection](#filter-selection).
-6. **Layer** (`:140-146`): `fmt::layer()` with `.with_ansi(false)`,
+   at `src/logging.rs:155`.
+5. **Filter** (`src/logging.rs:130-138`): see [Filter selection](#filter-selection).
+6. **Layer** (`src/logging.rs:139-145`): `fmt::layer()` with `.with_ansi(false)`,
    `.with_target(config.include_target)`, `.with_thread_ids(true)`,
    `.with_file(true)`, `.with_line_number(true)`.
-7. **Install** (`:148-154`): `registry().with(env_filter).with(file_layer)`,
+7. **Install** (`src/logging.rs:147-153`): `registry().with(env_filter).with(file_layer)`,
    then `try_init()`. A failure prints
    `"Warning: failed to initialize logging subscriber: {e}"` to stderr but
    **does not fail the command** — `init_logging` still returns `Ok(())` and
    still stores the guard.
-8. **Banner** (`:158-159`): two `tracing::info!` records ("Logging
+8. **Banner** (`src/logging.rs:157-158`): two `tracing::info!` records ("Logging
    initialized…", "Log level: …").
 
 There is **no stderr subscriber**: the only output sink is the file. The
@@ -82,13 +82,13 @@ There is **no stderr subscriber**: the only output sink is the file. The
 
 ### Log directory and file names
 
-`get_default_log_dir()` (`src/logging.rs:72-74`) is
+`get_default_log_dir()` (`src/logging.rs:71-73`) is
 `<config>/logs`, where `<config>` is `crate::utils::config::get_config_dir()`
 (`src/utils/config.rs:63-82`) — `$XDG_CONFIG_HOME/snp` or
 `~/.config/snp`.
 
-`LogConfig::default()` (`:59-70`) sets `file_name = "snp.log"` (`:63`) and
-`level = Level::INFO` (`:64`). Because the appender rotates **daily**, the
+`LogConfig::default()` (`src/logging.rs:58-69`) sets `file_name = "snp.log"` (`src/logging.rs:62`) and
+`level = Level::INFO` (`src/logging.rs:63`). Because the appender rotates **daily**, the
 files on disk are named `snp.log.YYYY-MM-DD` — there is no plain `snp.log`
 file. `tracing-appender`'s daily format is `[year]-[month]-[day]`
 (`tracing-appender-0.2.5` `rolling.rs:564`) and the configured prefix is
@@ -99,9 +99,9 @@ Daily rotation creates a new file per UTC day but **never removes old
 files** — the diagnostic logs grow without bound. Only the *audit* log has a
 retention policy (see [Rotation and retention](#rotation-and-retention)).
 
-`LogConfig` is `#[allow(dead_code)]` (`:49`) and no in-tree caller varies
+`LogConfig` (`src/logging.rs:49-56`) has no in-tree caller that varies
 its fields: `init_default_file_logging()` always uses `LogConfig::default()`
-(`:180`). The struct is the intended seam for a future per-command level.
+(`src/logging.rs:179`). The struct is the intended seam for a future per-command level.
 
 ### Filter selection
 
@@ -120,13 +120,13 @@ let env_filter = if let Ok(filter_str) = std::env::var("SNP_LOG") {
 
 Precedence:
 
-1. `SNP_LOG` set and parseable → used as-is (`:130`).
+1. `SNP_LOG` set and parseable → used as-is (`:129`).
 2. `SNP_LOG` set but invalid → stderr warning + the `snip_it=<level>` fallback
-   (`:131-134`).
+   (`:130-133`).
 3. `SNP_LOG` unset → `RUST_LOG` via `EnvFilter::try_from_default_env()`
-   (`:136`).
-4. Neither set → the `snip_it=info` fallback (`:137`; `Level::INFO` default at
-   `:64`).
+   (`:135`).
+4. Neither set → the `snip_it=info` fallback (`:136`; `Level::INFO` default at
+   `:63`).
 
 `RUST_LOG` is read through `tracing-subscriber`'s own environment lookup,
 i.e. the `RUST_LOG` variable.
@@ -135,7 +135,7 @@ i.e. the `RUST_LOG` variable.
 
 `"snip_it=info"` is a **target-prefix** directive: `EnvFilter` matches a
 directive's target with `meta.target().starts_with(target)`
-(`tracing-subscriber-0.3.23` `filter/directive.rs:246`, `:182`), and a
+(`tracing-subscriber-0.3.23` `filter/directive.rs:246`, `:181`), and a
 directive with no target matches every target.
 
 The default target of a `tracing` event is `module_path!()`. Every
@@ -154,7 +154,7 @@ The only explicit target in the workspace is the panic event's literal
 > **Fixed in this session.** The fallback used to be `snp=<level>`, which
 > matched **no** event: with neither `SNP_LOG` nor `RUST_LOG` set, the daily
 > log file was created but stayed **empty**. The fallback is now built by
-> `default_filter_directive()` (`:101`) from the `LOG_TARGET_PREFIX` constant
+> `default_filter_directive()` (`src/logging.rs:100`) from the `LOG_TARGET_PREFIX` constant
 > (`src/logging.rs:94`), which is `snip_it` — the library crate, not the binary
 > crate. Verified by running `snp new` against a throwaway `XDG_CONFIG_HOME`:
 > the log file went from 0 bytes to 696 bytes of records, while the
@@ -171,33 +171,33 @@ timestamp, level, thread id, span scope, target, file, line, then the event
 fields — so one record looks like:
 
 ```
-2026-10-21T04:43:12.123456Z INFO ThreadId(2) audit_log{action=copy snippet_id=sentinel-id}: snip_it::logging: src/logging.rs:387: message
+2026-10-21T04:43:12.123456Z INFO ThreadId(2) audit_log{action=copy snippet_id=sentinel-id}: snip_it::logging: src/logging.rs:386: message
 ```
 
 - **Timestamp**: `YYYY-MM-DDTHH:MM:SS.ffffffZ` (UTC), then a space.
 - **Level**: `TRACE`/`DEBUG`/`INFO`/`WARN`/`ERROR`.
-- **Thread id**: enabled (`:144`), rendered as the `Debug` form of
+- **Thread id**: enabled (`src/logging.rs:143`), rendered as the `Debug` form of
   `std::thread::ThreadId` — e.g. `ThreadId(2)`.
 - **Span scope**: the enclosing spans are printed as
   `name{field=value …}:` — so the `#[tracing::instrument]` span fields
-  (`action`, `snippet_id` for `audit_log` at `:387`; `command` for
-  `log_command_execution` at `:288`) **do** reach the file.
+  (`action`, `snippet_id` for `audit_log` at `src/logging.rs:386`; `command` for
+  `log_command_execution` at `src/logging.rs:287`) **do** reach the file.
 - **Target**: the module path, because `include_target` defaults to `true`
-  (`src/logging.rs:65`, `:143`).
-- **File and line**: enabled (`:145-146`).
-- **No ANSI**: disabled explicitly (`:142`), so the file is plain text.
+  (`src/logging.rs:64`, `src/logging.rs:142`).
+- **File and line**: enabled (`src/logging.rs:144-145`).
+- **No ANSI**: disabled explicitly (`src/logging.rs:141`), so the file is plain text.
 - **Event fields**: the event's own fields, including the message.
 
 ### `init_default_file_logging()` (`src/logging.rs:171`)
 
-The entry point used by `main` (`src/main.rs:1063`):
+The entry point used by `main` (`src/main.rs:1078`):
 
-1. `crate::utils::config::ensure_config_dir()` (`:176`) — creates the config
+1. `crate::utils::config::ensure_config_dir()` (`src/logging.rs:176`) — creates the config
    directory and tightens it to `0o700` on Unix. Failures are a stderr
    warning, not an error.
-2. `LogConfig::default()` (`:180`) and `init_logging(&config)` (`:181`) —
+2. `LogConfig::default()` (`src/logging.rs:179`) and `init_logging(&config)` (`src/logging.rs:180`) —
    failures are a stderr warning, not an error.
-3. `self_check()` (`:184`, defined `:187-227`) — re-creates the log directory
+3. `self_check()` (`src/logging.rs:183`, defined `src/logging.rs:186-226`) — re-creates the log directory
    if missing, then opens and deletes a `.self_check` sentinel file to prove
    the directory is writable, and finally ensures the config directory
    exists.
@@ -206,29 +206,29 @@ The entry point used by `main` (`src/main.rs:1063`):
 `init_default_file_logging()`. It has no in-tree caller; it exists for the
 documented public API surface (`docs/PUBLIC_API.md:388`).
 
-`shutdown_logging()` (`:228-234`) takes the guard out of `LOG_GUARD` and
+`shutdown_logging()` (`src/logging.rs:228-233`) takes the guard out of `LOG_GUARD` and
 drops it, which flushes the non-blocking writer.
 
 ## Structured event functions
 
 | Function | Location | Notes |
 |----------|----------|-------|
-| `log_command_execution` | `src/logging.rs:289` | `#[instrument(level = "info", skip(result), fields(command = %redact_command(command)))]`; `result` is skipped from the span, then matched — `Ok` logs info with `args_count` + `working_dir`, `Err` logs error with `args_count`, `working_dir`, and the error text |
-| `redact_command` | `src/logging.rs:314` | `>256` chars → `<very-long-command>`; any secret pattern (via `auto_sync::status::redact_secrets`) → `<redacted-command>`; `>80` chars truncated at a char boundary + `...` |
-| `log_config_operation` | `src/logging.rs:336` | debug on success, warn with path + error on failure |
-| `log_clipboard_operation` | `src/logging.rs:356` | operation name + success flag only, never content |
-| `log_startup_info` | `src/logging.rs:364` | debug: version, OS, arch, config dir, log dir |
-| `log_shutdown_info` | `src/logging.rs:376` | info + `shutdown_logging()` |
-| `log_panic_info` | `src/logging.rs:253` | error with `target: "panic"`; see [Panic handler](#panic-handler) |
+| `log_command_execution` | `src/logging.rs:286-287` | `#[instrument(level = "info", skip(result), fields(command = %redact_command(command)))]`; `result` is skipped from the span, then matched — `Ok` logs info with `args_count` + `working_dir`, `Err` logs error with `args_count`, `working_dir`, and the error text |
+| `redact_command` | `src/logging.rs:312` | `>256` chars → `<very-long-command>`; any secret pattern (via `auto_sync::status::redact_secrets`) → `<redacted-command>`; `>80` chars truncated at a char boundary + `...` |
+| `log_config_operation` | `src/logging.rs:334` | debug on success, warn with path + error on failure |
+| `log_clipboard_operation` | `src/logging.rs:354` | operation name + success flag only, never content |
+| `log_startup_info` | `src/logging.rs:362` | debug: version, OS, arch, config dir, log dir |
+| `log_shutdown_info` | `src/logging.rs:374` | info + `shutdown_logging()` |
+| `log_panic_info` | `src/logging.rs:252` | error with `target: "panic"`; see [Panic handler](#panic-handler) |
 
 ## Audit log (`audit.log`)
 
 ### What it records
 
-`audit_log(action, snippet, library_id)` (`src/logging.rs:387-411`):
+`audit_log(action, snippet, library_id)` (`src/logging.rs:386-409`):
 
 ```rust
-// src/logging.rs:387-411
+// src/logging.rs:386-409
 #[tracing::instrument(level = "info", skip(snippet), fields(action = %action, snippet_id = %snippet.id))]
 pub fn audit_log(
     action: &str,
@@ -261,21 +261,21 @@ pub fn audit_log(
 ### What is deliberately NOT logged
 
 - **Descriptions are never persisted.** `description` is hard-coded to the
-  literal `"[omitted]"` (`:405`) — descriptions are user-authored free text
+  literal `"[omitted]"` (`src/logging.rs:403`) — descriptions are user-authored free text
   that may embed secrets, and the snippet store may be encrypted. The
-  comment at `:402-404` states the rationale. Pinned by the sentinel-secret
-  test (`:617-658`).
+  comment at `:401-403` states the rationale. Pinned by the sentinel-secret
+  test (`:620-660`).
 - **Snippet commands are never logged.** No audit field carries the command
   or the output.
 - **No credentials.** API keys, bearer tokens, and URLs with embedded
   credentials are stripped by `redact_command` before any command reaches a
-  `tracing` event (`:314-334`).
+  `tracing` event (`:312-332`).
 - **Clipboard content is never logged** — only operation names and success
-  flags (`:357-361`).
+  flags (`:355-360`).
 
 ### Entry format
 
-Pipe-delimited, one line per entry (`:428-436`):
+Pipe-delimited, one line per entry (`:427-435`):
 
 ```
 {timestamp}|{action}|{snippet_id}|{description}|{library_id}|{device_id}
@@ -283,7 +283,7 @@ Pipe-delimited, one line per entry (`:428-436`):
 
 - `timestamp` is Unix **seconds** (not milliseconds).
 - `snippet_id`, `description`, `library_id`, and `device_id` are escaped by
-  `escape_pipe` (`:467-482`): `\` → `\\`, `|` → `\|`, newline → `\n`, CR →
+  `escape_pipe` (`:469-484`): `\` → `\\`, `|` → `\|`, newline → `\n`, CR →
   `\r`, and any other control character → `\xNN`. `library_id` is escaped
   like every other free-text field — it can carry a user-supplied library
   name, and an unescaped `|` would shift the remaining fields of the record.
@@ -291,59 +291,59 @@ Pipe-delimited, one line per entry (`:428-436`):
 
 ### File handling
 
-- **Path**: `get_audit_log_path()` (`:381-385`) returns
+- **Path**: `get_audit_log_path()` (`:379-383`) returns
   `<config>/audit.log`, creating the config directory as a side effect.
-- **Open**: `create(true).append(true)` with Unix mode `0o600` (`:439-445`),
-  and permissions are re-tightened to `0o600` after the write (`:454-458`).
-- **Write**: `write_all` of the formatted line (`:460`).
-- **Synchronous by design** (`:170-171`, `:413`): the audit trail has no
+- **Open**: `create(true).append(true)` with Unix mode `0o600` (`:442-447`),
+  and permissions are re-tightened to `0o600` after the write (`:456-460`).
+- **Write**: `write_all` of the formatted line (`:462`).
+- **Synchronous by design** (`:169-170`, `:411`): the audit trail has no
   background writer or channel — human command rate does not need one, and
   a synchronous append cannot lose the last record.
 - **Error handling differs by caller.** `clip` propagates the error with
   `?` (`src/commands/clip_cmd.rs:42`), so a failed audit write fails the
-  copy command; the TUI batch copy (`src/ui/mod.rs:1751-1758`) and the
-  delete path (`src/commands/mod.rs:535-537`) log at debug level instead.
+  copy command; the TUI batch copy (`src/ui/mod.rs:1741-1748`) and the
+  delete path (`src/commands/mod.rs:966-968`) log at debug level instead.
 
 ### Rotation and retention
 
 `rotate_audit_log_if_needed(log_path, max_size_bytes, retention_days)`
-(`src/logging.rs:484-523`), called before every append (`:422-426`):
+(`src/logging.rs:486-524`), called before every append (`src/logging.rs:420-424`):
 
-1. `fs::symlink_metadata(log_path)` (`:489`) reads the size without
+1. `fs::symlink_metadata(log_path)` (`:491`) reads the size without
    following symlinks. If the file does not exist yet, this returns an
-   error — and the caller **discards it** with `let _ =` (`:422`), so the
+   error — and the caller **discards it** with `let _ =` (`:420`), so the
    first append of a fresh install simply skips rotation.
 2. Size over `AUDIT_LOG_MAX_SIZE_BYTES` (10 MiB, `:30`) → rename to
-   `audit.<unix_secs>.rotated` (`:493-498`).
+   `audit.<unix_secs>.rotated` (`:494-500`).
 3. Scan the parent directory for `*.rotated` and delete entries older than
-   `AUDIT_LOG_RETENTION_DAYS` (30 days, `:31`) by mtime (`:501-520`).
+   `AUDIT_LOG_RETENTION_DAYS` (30 days, `:31`) by mtime (`:507-521`).
 4. The whole rotation step is best-effort — a full or read-only disk must
-   not break the user's command (`:422`).
+   not break the user's command (`:420`).
 
 ## Panic handler
 
-`setup_panic_handler()` (`src/logging.rs:264-286`) takes the previous hook
+`setup_panic_handler()` (`src/logging.rs:263-284`) takes the previous hook
 and installs a replacement that, on panic:
 
 1. Best-effort terminal restoration inside `catch_unwind`:
-   `DisableMouseCapture` then `ratatui::restore()` (`:268-273`). The
+   `DisableMouseCapture` then `ratatui::restore()` (`:270-271`). The
    mouse-capture disable is explicit because some terminals leave the mouse
    in a bad state if `ratatui::restore()` runs alone.
-2. `log_panic_info(panic_info)` (`:275`, defined `:253-262`) — an
+2. `log_panic_info(panic_info)` (`:274`, defined `src/logging.rs:252-261`) — an
    `tracing::error!` with `target: "panic"`, the location as
    `file:line:column`, and the panic message.
-3. `shutdown_logging()` (`:278`) — flushes the non-blocking writer before
+3. `shutdown_logging()` (`:228`) — flushes the non-blocking writer before
    the process dies.
-4. `eprintln!("PANIC at {location}: {message}")` (`:282`).
-5. `previous_hook(panic_info)` (`:284`).
+4. `eprintln!("PANIC at {location}: {message}")` (`:280`).
+5. `previous_hook(panic_info)` (`:282`).
 
-`extract_panic_info` (`:235-250`) renders the location as
-`file:line:column` (`:238`), and downcasts the payload to `&str` or
-`String`, falling back to `"Unknown panic"` (`:241-247`).
+`extract_panic_info` (`src/logging.rs:235-250`) renders the location as
+`file:line:column` (`src/logging.rs:238`), and downcasts the payload to `&str` or
+`String`, falling back to `"Unknown panic"` (`src/logging.rs:241-247`).
 
-The hook is installed first in `main()` (`src/main.rs:1056`), **before**
+The hook is installed first in `main()` (`src/main.rs:1078`), **before**
 argument parsing and **before** `init_default_file_logging()`
-(`src/main.rs:1063`). A panic that happens before logging is initialised
+(`src/main.rs:1086`). A panic that happens before logging is initialised
 therefore still restores the terminal and prints to stderr, but has no log
 file to write to. The same applies to the `target: "panic"` record: it is
 only captured when the active filter covers the `panic` target — see
@@ -351,15 +351,15 @@ only captured when the active filter covers the `panic` target — see
 
 ## Redaction
 
-`redact_command(command)` (`src/logging.rs:314-334`) is the only redaction
+`redact_command(command)` (`src/logging.rs:312-332`) is the only redaction
 applied to a `tracing` payload in this module:
 
 | Input shape | Output |
 |-------------|--------|
 | `git status` (≤80 chars, clean) | unchanged |
-| 100-char plain string | first ~77 chars + `...` (char-boundary safe, `:324-330`) |
-| 300-char string | `<very-long-command>` (`:315-317`) |
-| `curl -H "Authorization: Bearer …"` / embedded `password=` / `token=` | `<redacted-command>` (`:319-322`) |
+| 100-char plain string | first ~77 chars + `...` (char-boundary safe, `src/logging.rs:322-328`) |
+| 300-char string | `<very-long-command>` (`:313-315`) |
+| `curl -H "Authorization: Bearer …"` / embedded `password=` / `token=` | `<redacted-command>` (`:678-682`) |
 
 The secret detection is `crate::auto_sync::status::redact_secrets`
 (`src/auto_sync/status.rs:27`), which re-exports the canonical
@@ -374,21 +374,21 @@ directory, the redacted command name, and — on failure — the error text.
 
 ## Test-module config isolation
 
-`src/logging.rs` has its own `#[cfg(test)] mod tests` (`:525-702`). The
+`src/logging.rs` has its own `#[cfg(test)] mod tests` (`:527-704`). The
 sentinel-secret test (`test_sentinel_secret_not_in_audit_log_entry`,
-`:617-658`) must not write to the developer's real `~/.config/snp/`, because
+`:620-660`) must not write to the developer's real `~/.config/snp/`, because
 `audit_log()` resolves its path from the config directory. It therefore
 binds the test-only, **thread-local** `ScopedConfigDir` seam:
 
 ```rust
-// src/logging.rs:623-626
+// src/logging.rs:625-628
 let dir = tempfile::TempDir::new().unwrap();
 let config_home = dir.path().join(".config");
 std::fs::create_dir_all(&config_home).unwrap();
 let _guard = crate::utils::config::ScopedConfigDir::new(config_home.join("snp"));
 ```
 
-`ScopedConfigDir` (`src/utils/config.rs:37-57`) is compiled only under
+`ScopedConfigDir` (`src/utils/config.rs:37-39`) is compiled only under
 `#[cfg(any(test, feature = "test-support"))]`. `get_config_dir()`
 (`src/utils/config.rs:63-82`) checks the thread-local override first
 (`:64-67`) before falling back to `XDG_CONFIG_HOME`/`~/.config`. A
@@ -407,17 +407,17 @@ test module** — no production line of the logging module changed.
 
 | Test | Location | Asserts |
 |------|----------|---------|
-| `escape_pipe` variants | `src/logging.rs:529-557` | backslash, pipe, newline, CR, combined, empty |
-| Rotation creates exactly one `.rotated` file over-limit | `:560` | rotation + file count |
-| Under-limit file is not rotated | `:575` | file survives |
-| Log dir permissions are `0700` on Unix | `:584` | mode check |
-| Audit log permissions are `0600` on Unix | `:601` | mode check |
-| Sentinel secret never reaches the audit file | `:618` | `[omitted]` present, secret absent, no ANSI escapes per line |
-| `redact_command` truncates long commands | `:661` | length + `...` |
-| `redact_command` preserves short commands | `:669` | unchanged |
-| `redact_command` removes embedded credentials | `:676` | `<redacted-command>` |
-| Log dir stays under the config dir | `:683` | `starts_with(config_dir)` |
-| Log dir is consistent across calls | `:697` | two calls agree |
+| `escape_pipe` variants | `src/logging.rs:532-559` | backslash, pipe, newline, CR, combined, empty |
+| Rotation creates exactly one `.rotated` file over-limit | `:562` | rotation + file count |
+| Under-limit file is not rotated | `:577` | file survives |
+| Log dir permissions are `0700` on Unix | `:586` | mode check |
+| Audit log permissions are `0600` on Unix | `:603` | mode check |
+| Sentinel secret never reaches the audit file | `:620` | `[omitted]` present, secret absent, no ANSI escapes per line |
+| `redact_command` truncates long commands | `:663` | length + `...` |
+| `redact_command` preserves short commands | `:671` | unchanged |
+| `redact_command` removes embedded credentials | `:678` | `<redacted-command>` |
+| Log dir stays under the config dir | `:685` | `starts_with(config_dir)` |
+| Log dir is consistent across calls | `:699` | two calls agree |
 
 The two permission tests only assert on Unix; on Windows the `#[cfg(unix)]`
 bodies are empty and the test passes vacuously.
@@ -426,17 +426,17 @@ bodies are empty and the test passes vacuously.
 
 | File | Subject |
 |------|---------|
-| `src/logging.rs` (705 lines) | Subscriber setup, filter selection, structured events, audit trail, panic hook |
-| `src/main.rs:928-1053` | `StartupServices` + `command_behavior()` — the recovery/logging policy matrix |
-| `src/main.rs:1055-1099` | Startup sequence: panic hook → arg parse → service level → recovery → dispatch → shutdown flush |
-| `src/utils/config.rs:63-82`, `:91-116` | `get_config_dir()` / `ensure_config_dir()` — the config-root resolution the audit path uses |
+| `src/logging.rs` (704 lines) | Subscriber setup, filter selection, structured events, audit trail, panic hook |
+| `src/main.rs:951-955`, `:965-1076` | `StartupServices` + `command_behavior()` — the recovery/logging policy matrix |
+| `src/main.rs:1078-1122` | Startup sequence: panic hook → arg parse → service level → recovery → dispatch → shutdown flush |
+| `src/utils/config.rs:63-82`, `:91-115` | `get_config_dir()` / `ensure_config_dir()` — the config-root resolution the audit path uses |
 | `src/utils/config.rs:37-57` | `ScopedConfigDir` — test-only thread-local config override |
 | `src/utils/redact.rs:32` | `redact_secrets()` — the canonical secret stripper |
 | `src/auto_sync/status.rs:27` | `status::redact_secrets` re-export used by `redact_command` |
 | `src/commands/clip_cmd.rs:42` | Audit call site that propagates its error |
-| `src/ui/mod.rs:1751` | Audit call site that logs at debug instead |
-| `src/commands/mod.rs:535` | `delete` audit call site — also logs at debug |
-| `Cargo.toml:117-119` | `tracing`, `tracing-subscriber` (fmt/registry/env-filter), `tracing-appender` |
+| `src/ui/mod.rs:1741` | Audit call site that logs at debug instead |
+| `src/commands/mod.rs:966` | `delete` audit call site — also logs at debug |
+| `Cargo.toml:142-144` | `tracing`, `tracing-subscriber` (fmt/registry/env-filter), `tracing-appender` |
 
 ## Invariants
 
@@ -454,7 +454,7 @@ bodies are empty and the test passes vacuously.
    `ratatui::restore()`), and the log writer is flushed before the process
    dies.
 6. **The recovery policy and the logging level are decided by one match**
-   (`src/main.rs:941`), so they cannot drift apart.
+   (`src/main.rs:957-963`), so they cannot drift apart.
 7. **Unit tests never write to the real `~/.config/snp/`** — the audit
    sentinel test binds a per-test, thread-local config directory.
 
@@ -475,7 +475,7 @@ bodies are empty and the test passes vacuously.
   built-in `snip_it=<level>` fallback.
 - **A rotation failure is silently swallowed.** `rotate_audit_log_if_needed`
   returns an error when `audit.log` does not exist yet, and the caller
-  discards it with `let _ =` (`src/logging.rs:422`). The first append of a
+  discards it with `let _ =` (`src/logging.rs:420`). The first append of a
   fresh install simply skips rotation — no warning is emitted.
 - **`try_init()` failure does not fail the command.** The subscriber may
   fail to install (e.g. another global subscriber is already set); the
@@ -488,7 +488,7 @@ bodies are empty and the test passes vacuously.
   span scope as `name{field=value …}:`, so `audit_log`'s `action` and
   `snippet_id` and `log_command_execution`'s redacted `command` appear in
   `snp.log.*` — even though `result` is `skip`ped from the span
-  (`src/logging.rs:288`, `:387`).
+  (`src/logging.rs:287`, `src/logging.rs:386`).
 - **The audit trail and the diagnostic log live in different directories.**
   `audit.log` is directly in `<config>/`; the `tracing` files are in
   `<config>/logs/`.
@@ -496,10 +496,10 @@ bodies are empty and the test passes vacuously.
   a new `snp.log.YYYY-MM-DD` per UTC day and never deletes the old ones —
   only the audit log prunes (30 days for `*.rotated`).
 - **`get_audit_log_path()` creates the config directory** as a side effect
-  (`:381-385`), without tightening its permissions the way
+  (`:380-384`), without tightening its permissions the way
   `ensure_config_dir()` does.
 - **The panic hook is installed before logging is initialised**
-  (`src/main.rs:1056` vs `:1069`), so an early panic has no log file to
+  (`src/main.rs:1079` vs `src/main.rs:1086`), so an early panic has no log file to
   write to — only the stderr line.
 - **`init_default_logging()` has no in-tree caller.** It is a public alias
   for `init_default_file_logging()` kept for the documented API surface

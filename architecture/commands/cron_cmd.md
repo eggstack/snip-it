@@ -27,7 +27,7 @@ pub struct CronArgs {
 ```
 
 `snp cron` (alias `cr`) — `src/main.rs:140-142`, dispatched at
-`src/main.rs:761-762`.
+`src/main.rs:787-789`.
 
 | Flag | Type | Default | Behavior |
 |------|------|---------|----------|
@@ -37,21 +37,21 @@ There is no subcommand, no `--json` mode, and no `--install` flag.
 
 ## Flow / steps
 
-`run(interval)` (`src/commands/cron_cmd.rs:53`):
+`run(interval)` (`src/commands/cron_cmd.rs:52`):
 
-1. **Build the entry** via `make_cron_entry(interval)` (`:37-50`):
+1. **Build the entry** via `make_cron_entry(interval)` (`:36-49`):
    - `interval == 0` → `runtime_error("Invalid interval")` with
      `Interval must be at least 1 minute`;
    - otherwise `"*/{interval} * * * * {escaped_binary} sync"`.
 2. **Print** `Crontab entry (every {interval} minutes):` and the entry.
-3. **Platform instructions** (`:65-82`):
+3. **Platform instructions** (`:64-81`):
    - Unix: `crontab -e` → add the line → save and exit.
    - Windows: six Task Scheduler steps, with the **resolved** binary path
      (not the escaped crontab form) as the program and `sync` as the
      argument. `binary_path()` is only called under
-     `#[cfg(target_os = "windows")]` (`:57-58`) so the binding is not dead
+     `#[cfg(target_os = "windows")]` (`:56-57`) so the binding is not dead
      on Unix.
-4. **Clipboard prompt** (`:84-93`): `Copy to clipboard? [y/N]: `,
+4. **Clipboard prompt** (`:83-92`): `Copy to clipboard? [y/N]: `,
    flushed, then a single `stdin` line is read. The copy happens only
    when the trimmed, lowercased answer is exactly `y` — Enter, `N`, or
    anything else is a no-op. A clipboard failure prints
@@ -61,11 +61,11 @@ There is no subcommand, no `--json` mode, and no `--install` flag.
 
 `make_cron_entry` is the testable core. It performs **no blocking I/O** —
 in particular no `stdin` read — so unit tests cover validation and
-quoting without interaction (the doc comment at `:33-36` states this
+quoting without interaction (the doc comment at `:32-35` states this
 explicitly).
 
 ```rust
-// src/commands/cron_cmd.rs:37-50
+// src/commands/cron_cmd.rs:36-49
 pub fn make_cron_entry(interval: u32) -> SnipResult<String> {
     if interval == 0 {
         return Err(SnipError::runtime_error(
@@ -82,10 +82,10 @@ pub fn make_cron_entry(interval: u32) -> SnipResult<String> {
 }
 ```
 
-`binary_path()` (`:27-31`) prefers `std::env::current_exe()` and falls
+`binary_path()` (`:26-30`) prefers `std::env::current_exe()` and falls
 back to the bare name `snp` when the path cannot be determined.
 
-`shell_escape_path` (`:11-23`) quotes the path only when it contains a
+`shell_escape_path` (`:11-22`) quotes the path only when it contains a
 space, `'`, `"`, `\`, `$`, or a backtick:
 
 - an empty path becomes `''`;
@@ -101,11 +101,11 @@ worker. Each firing therefore:
 
 - takes the auto-sync **execution lock** with a bounded 30-second wait,
   and fails with `sync already in progress` (carrying the owner pid) if
-  another sync holds it (`src/commands/sync_cmd.rs:188-210`);
+  another sync holds it (`src/commands/sync_cmd.rs:191-213`);
 - resolves the direction from `sync_direction` in `sync.toml`, since the
   crontab line carries no direction flags;
 - observes the pending generation, records durable status, and clears the
-  pending marker on success (`src/commands/sync_cmd.rs:291-341`).
+  pending marker on success (`src/commands/sync_cmd.rs:305-355`).
 
 Consequences worth knowing:
 
@@ -121,7 +121,7 @@ Consequences worth knowing:
 
 ## The clipboard copy does not audit
 
-The copy at `src/commands/cron_cmd.rs:89` calls
+The copy at `src/commands/cron_cmd.rs:88` calls
 `crate::clipboard::copy_to_clipboard_auto(&cron_entry)` **directly**:
 
 ```rust
@@ -142,13 +142,13 @@ The crontab entry is not a snippet, so there is nothing to attribute an
 audit entry to — but the practical consequence is that **this clipboard
 write leaves no trace in the audit log and no usage-index entry**. The
 same is true of the other direct `copy_to_clipboard_auto` call site in
-the TUI's visual-range multi-select (`src/ui/mod.rs:1733`), which
+the TUI's visual-range multi-select (`src/ui/mod.rs:1723`), which
 additionally audit-logs only the *first* row of the range
-(`src/ui/mod.rs:1748`). See [keybindings_cmd.md](keybindings_cmd.md).
+(`src/ui/mod.rs:1738-1749`). See [keybindings_cmd.md](keybindings_cmd.md).
 
 `copy_to_clipboard_auto` also consults `clipboard_auto_clear_seconds` from
 `sync.toml` and, when set, **schedules a clipboard wipe** after that
-delay (`src/clipboard.rs:35-53`, `:155-169`, `:75-90`). Copying the
+delay (`src/clipboard.rs:35-53`, `src/clipboard.rs:155-169`, `src/clipboard.rs:75-90`). Copying the
 crontab entry can therefore clear the clipboard shortly afterwards.
 
 ## Mutation vs read-only
@@ -169,7 +169,7 @@ runtime-owning commands as `run`, `clip`, `search`, `sync`, `register`,
 
 Startup policy: `Commands::Cron(_)` uses
 `StartupRecoveryPolicy::SuppressExplicitSync` and
-`StartupServices::Logging` (`src/main.rs:1007-1009`) — generating a cron
+`StartupServices::Logging` (`src/main.rs:1046-1054`) — generating a cron
 entry does not reschedule pending auto-sync work.
 
 ## Auto-sync trigger
@@ -181,7 +181,7 @@ pending marker itself; it does not create a new pending intent.
 ## Error / exit mapping
 
 `SnipResult<()>` — every `Err` becomes `error: <message>` on stderr and
-exit **1** (`src/main.rs:1063-1069`).
+exit **1** (`src/main.rs:1104-1115`).
 
 | Situation | Result |
 |-----------|--------|
@@ -216,10 +216,10 @@ With a spaced install path, the binary field renders quoted:
 | Path | Role |
 |------|------|
 | `src/commands/cron_cmd.rs` | `CronArgs`, `shell_escape_path`, `binary_path`, `make_cron_entry`, `run` |
-| `src/main.rs:140-142`, `:724-725` | Clap wiring and dispatch |
+| `src/main.rs:140-142`, `src/main.rs:787-789` | Clap wiring and dispatch |
 | `src/clipboard.rs:166-169` | `copy_to_clipboard_auto` (auto-clear aware) |
 | `src/commands/clip_cmd.rs:40-49` | The auditing copy path that `cron` bypasses |
-| `src/commands/sync_cmd.rs:188-210` | The execution lock the generated entry contends for |
+| `src/commands/sync_cmd.rs:191-213` | The execution lock the generated entry contends for |
 | `src/logging.rs` | `audit_log` — not called on this path |
 
 ## Invariants
