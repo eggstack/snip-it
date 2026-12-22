@@ -346,7 +346,6 @@ async fn serve_inner(
     #[cfg(not(unix))]
     let sigterm_fut = std::future::pending::<()>();
 
-    // Build the shutdown signal future based on platform.
     #[cfg(unix)]
     let shutdown_signal = async {
         tokio::select! {

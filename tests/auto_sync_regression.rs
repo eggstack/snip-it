@@ -1,6 +1,6 @@
 //! Auto-sync regression tests for manual and scheduled sync paths.
 //!
-//! Covers Workstream F (Manual and Scheduled Sync Regression).
+//! Covers manual and scheduled sync regression.
 
 mod support;
 
@@ -372,7 +372,7 @@ auto_sync_failure = "warn"
     assert!(content.contains("retry snippet"));
 }
 
-// === Phase 14A: Exact --sync parity ===
+// === Exact --sync parity ===
 
 /// Setup a library with a known snippet for exact-targeting tests.
 fn setup_exact_sync_library(config_dir: &std::path::Path) {

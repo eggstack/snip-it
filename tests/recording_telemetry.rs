@@ -1,6 +1,6 @@
 //! Real telemetry tests via `TestRequestObserver` and `RecordingServer`.
 //!
-//! Phase 11G Workstream H — exercises the sanitized telemetry pipeline
+//! Exercises the sanitized telemetry pipeline
 //! end-to-end. Tests assert the observer automatically records events
 //! from real handlers (no manual `record_request` synthesis).
 

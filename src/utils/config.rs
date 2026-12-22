@@ -92,7 +92,6 @@ pub fn ensure_config_dir() -> std::io::Result<PathBuf> {
     let dir = get_config_dir();
 
     if dir.exists() {
-        // Tighten permissions on existing directory if needed
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -200,7 +199,6 @@ pub fn migrate_macos_config_dir() -> std::io::Result<()> {
     #[cfg(unix)]
     std::fs::File::open(&new_dir)?.sync_all()?;
 
-    // Remove legacy dir if it is now empty
     if std::fs::read_dir(&legacy_dir)?.next().is_none() {
         std::fs::remove_dir(&legacy_dir)?;
     }

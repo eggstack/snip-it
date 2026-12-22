@@ -656,6 +656,29 @@ pub fn select_snippet(params: SnippetListParams) -> io::Result<Option<SnippetSel
     select_snippet_inner(params)
 }
 
+/// Initial filter state for the snippet list.
+///
+/// `None` and the default sort options must produce the same state: the
+/// bare `snp` spelling passes no sort options, while `snp run` passes the
+/// default ones, and the two spellings are documented as equivalent.
+fn initial_filter_state(sort_opts: Option<&crate::sort::SortOptions>) -> FilterState {
+    let Some(opts) = sort_opts else {
+        return FilterState::default();
+    };
+    let sort_mode = match opts.mode {
+        crate::sort::SnippetSort::Relevance => state::SortMode::None,
+        crate::sort::SnippetSort::Recent => state::SortMode::Newest,
+        crate::sort::SnippetSort::LastUsed => state::SortMode::LastUsed,
+        crate::sort::SnippetSort::MostUsed => state::SortMode::MostUsed,
+        crate::sort::SnippetSort::Description => state::SortMode::AlphaAsc,
+        crate::sort::SnippetSort::Command => state::SortMode::Command,
+    };
+    FilterState {
+        sort_mode,
+        tag_filter_text: String::new(),
+    }
+}
+
 #[allow(clippy::collapsible_match)]
 fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetSelection>> {
     let SnippetListParams {
@@ -692,22 +715,7 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
     let mut filter = initial_filter.map(String::from).unwrap_or_default();
     // input_text tracks what user types in insert mode - displayed in filter input box, NOT in title bar
     let mut input_text = String::new();
-    let mut filter_state = if let Some(opts) = sort_opts {
-        let mode = match opts.mode {
-            crate::sort::SnippetSort::Relevance => state::SortMode::None,
-            crate::sort::SnippetSort::Recent => state::SortMode::Newest,
-            crate::sort::SnippetSort::LastUsed => state::SortMode::LastUsed,
-            crate::sort::SnippetSort::MostUsed => state::SortMode::MostUsed,
-            crate::sort::SnippetSort::Description => state::SortMode::AlphaAsc,
-            crate::sort::SnippetSort::Command => state::SortMode::Command,
-        };
-        FilterState {
-            sort_mode: mode,
-            tag_filter_text: String::new(),
-        }
-    } else {
-        FilterState::default()
-    };
+    let mut filter_state = initial_filter_state(sort_opts);
     let favorites_first = sort_opts.is_some_and(|o| o.favorites_first);
     let mut filtered: Vec<usize> = (0..descriptions.len()).collect();
     let mut insert_mode = true;
@@ -723,7 +731,6 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
     let mut pending_gg_time: Option<std::time::Instant> = None;
     const GG_TIMEOUT_MS: u64 = 500;
 
-    // Theme picker state
     let mut theme_picker_mode = false;
     let mut theme_picker_insert_mode = false;
     let mut theme_filter = String::new();
@@ -748,7 +755,6 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
     const FILTER_DEBOUNCE_MS: u64 = 35;
     const HIGHLIGHT_WARM_BUDGET: Duration = Duration::from_millis(2);
 
-    // Mouse double-click tracking
     let mut last_click_row: Option<u16> = None;
     let mut last_click_time: Option<std::time::Instant> = None;
     const DOUBLE_CLICK_DURATION_MS: u64 = 500;
@@ -781,7 +787,6 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
     sel.update(filtered.len());
 
     loop {
-        // Check for signal-induced termination (SIGINT/SIGTERM)
         if TERMINATE.load(std::sync::atomic::Ordering::SeqCst) {
             break;
         }
@@ -794,7 +799,6 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
             needs_redraw = true;
         }
 
-        // Lazy init theme picker
         if theme_picker_mode && theme_picker_manager.is_none() {
             if let Err(e) = ensure_theme_picker_ready(
                 &mut theme_picker_manager,
@@ -825,14 +829,12 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
             }
         }
 
-        // Re-highlight on theme change
         if pending_rehighlight {
             highlighted_commands.fill_with(|| None);
             pending_rehighlight = false;
             needs_redraw = true;
         }
 
-        // Debounced theme filter rebuild
         let theme_debounce_elapsed = debounce_elapsed(last_theme_update, THEME_DEBOUNCE_MS);
         if theme_dirty && theme_debounce_elapsed {
             theme_filtered = if theme_filter.is_empty() {
@@ -858,7 +860,6 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
             needs_redraw = true;
         }
 
-        // Debounce: only recompute filtered list if enough time has passed since last filter change
         let debounce_elapsed = debounce_elapsed(last_filter_update, FILTER_DEBOUNCE_MS);
         let should_recompute = if filter_dirty {
             // Always recompute immediately when filter becomes empty (backspace cleared filter)
@@ -868,11 +869,9 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
                 filter_dirty = false;
                 true
             } else {
-                // Filter changed but debounce window not elapsed, skip this frame
                 false
             }
         } else {
-            // No filter change, use previous results
             false
         };
 
@@ -889,7 +888,7 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
             needs_redraw = true;
         } else {
             sel.update(filtered.len());
-        } // end filter recompute
+        }
 
         let (cols, rows) = crossterm::terminal::size().unwrap_or((80, 24));
         let terminal_size = ratatui::layout::Rect::new(0, 0, cols, rows);
@@ -1060,7 +1059,6 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
             }
 
             if picker_mode {
-                // Theme picker list
                 let saved_name = theme_picker_manager
                     .as_ref()
                     .and_then(|m| m.get_active_theme_name());
@@ -1101,7 +1099,6 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
                     .position(theme_active_idx);
                 f.render_stateful_widget(scrollbar, chunks[1], &mut picker_scroll_state);
 
-                // Theme swatch preview
                 let preview_name = theme_filtered
                     .get(theme_active_idx)
                     .and_then(|&idx| theme_picker_list.get(idx))
@@ -1162,7 +1159,6 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
                     .style(style_fg_bg(theme.text, theme.background));
                 f.render_widget(preview_widget, chunks[2]);
             } else {
-                // Snippet list (existing rendering)
                 let visible_filtered = &filtered[list_offset..list_end];
                 let (visual_lo, visual_hi) = (
                     visual_start.min(visual_end),
@@ -1390,7 +1386,6 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
                 Ok(CEvent::Mouse(mouse_event)) => {
                     if !theme_picker_mode {
                         needs_redraw = true;
-                        // Check for scroll events
                         if mouse_event.kind == crossterm::event::MouseEventKind::ScrollDown {
                             sel.move_down(filtered.len());
                             last_click_row = None;
@@ -1417,7 +1412,6 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
                                 let clicked_row =
                                     list_offset + (mouse_event.row - list_inner_y) as usize;
 
-                                // Check for double-click (same row within time window)
                                 let now = std::time::Instant::now();
                                 let is_double_click = last_click_row == Some(mouse_event.row)
                                     && last_click_time
@@ -1428,17 +1422,14 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
                                         .unwrap_or(false);
 
                                 if is_double_click {
-                                    // Double-click: run selected snippet
                                     sel.selected = clicked_row;
                                     break;
                                 } else {
-                                    // Single click: select item
                                     sel.selected = clicked_row;
                                     last_click_row = Some(mouse_event.row);
                                     last_click_time = Some(now);
                                 }
                             } else {
-                                // Clicked outside list, reset double-click state
                                 last_click_row = None;
                                 last_click_time = None;
                             }
@@ -1888,7 +1879,6 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
                                         &mut filter_dirty,
                                         &mut last_filter_update,
                                     );
-                                    // Run selected snippet (exit loop with selection)
                                     break;
                                 }
                                 KeyCode::Char('i') => {
@@ -2035,7 +2025,6 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
                     }
                 }
                 Ok(CEvent::Resize(_, _)) => {
-                    // Terminal resize - redraw will happen on next iteration
                     needs_redraw = true;
                 }
                 Ok(_) => {}
@@ -2064,6 +2053,19 @@ fn select_snippet_inner(params: SnippetListParams) -> io::Result<Option<SnippetS
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The bare `snp` spelling passes no sort options; `snp run` passes the
+    /// default ones. Both must open the list in the same state, so the two
+    /// spellings stay interchangeable.
+    #[test]
+    fn default_sort_options_open_the_list_in_the_same_state_as_none() {
+        let defaults = crate::sort::SortOptions::default();
+        let without = initial_filter_state(None);
+        let with = initial_filter_state(Some(&defaults));
+
+        assert_eq!(without.sort_mode, with.sort_mode);
+        assert_eq!(without.tag_filter_text, with.tag_filter_text);
+    }
 
     #[test]
     fn test_terminate_functionality() {

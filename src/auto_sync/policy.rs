@@ -170,7 +170,6 @@ pub fn transient_backoff(consecutive_failures: u32) -> Duration {
         }
     };
 
-    // Bounded jitter: 0-20% of base delay
     let jitter_max = base_secs / 5;
     let jitter = if jitter_max > 0 {
         let now_ms = std::time::SystemTime::now()

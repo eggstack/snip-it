@@ -297,7 +297,6 @@ fn derive_key(api_key: &str, salt: &[u8], version: u8) -> CryptoResult<DerivedKe
     // salt with different KDF parameters.
     let cache_key = (hash_api_key(api_key), salt_b64, version);
 
-    // Check cache first
     {
         let cache = lock_key_cache();
         if let Some(cached) = cache.get(&cache_key) {
@@ -317,7 +316,6 @@ fn derive_key(api_key: &str, salt: &[u8], version: u8) -> CryptoResult<DerivedKe
         .hash_password_into(api_key.as_bytes(), salt, &mut key_bytes)
         .map_err(|e| CryptoError::KeyDerivationFailed(format!("Hashing failed: {e}")))?;
 
-    // Cache the derived key for future use with the same (api_key, salt)
     {
         let mut cache = lock_key_cache();
         // Evict half the entries when cache is full. HashMap iteration order is

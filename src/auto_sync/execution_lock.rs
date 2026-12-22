@@ -190,8 +190,6 @@ pub fn process_alive(pid: u32) -> bool {
     crate::utils::process::is_process_alive(pid)
 }
 
-// ── Worker lock (merged from lock.rs) ──────────────────────────
-
 pub const WORKER_LOCK_NAME: &str = "auto-sync-worker.lock";
 pub const WORKER_LOCK_PURPOSE: &str = "auto-sync-worker";
 

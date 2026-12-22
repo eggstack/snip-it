@@ -334,13 +334,11 @@ pub fn scan_transaction_journals(transaction_dir: &Path) -> SnipResult<JournalIn
         })
         .collect();
 
-    // Stable ordering by path for deterministic output.
     entries.sort_by_key(|e| e.path());
 
     for entry in entries {
         let path = entry.path();
 
-        // Reject symlinked journal files.
         if path.is_symlink() {
             corrupt.push(CorruptJournal {
                 path: path.clone(),
@@ -362,7 +360,6 @@ pub fn scan_transaction_journals(transaction_dir: &Path) -> SnipResult<JournalIn
 
         match toml::from_str::<TransactionJournal>(&content) {
             Ok(journal) => {
-                // Validate internal ID.
                 if let Err(e) = validate_transaction_id(&journal.id) {
                     corrupt.push(CorruptJournal {
                         path: path.clone(),
@@ -371,7 +368,6 @@ pub fn scan_transaction_journals(transaction_dir: &Path) -> SnipResult<JournalIn
                     continue;
                 }
 
-                // Validate filename ID matches internal ID.
                 match journal_id_from_path(&path) {
                     Ok(filename_id) if filename_id == journal.id => {
                         journals.push(journal);
@@ -470,7 +466,6 @@ pub fn journal_owns_artifacts(
 ) -> SnipResult<bool> {
     let artifact_dir = transaction_artifact_dir(transaction_dir, &journal.id);
 
-    // Reject a symlinked artifact root.
     if artifact_dir.is_symlink() {
         return Err(SnipError::runtime_error(
             "symlinked transaction artifact root",
@@ -495,7 +490,6 @@ pub fn journal_owns_artifacts(
         }
     }
 
-    // Now check for artifact ownership (existence).
     let root_exists = artifact_dir.exists();
 
     for staged in &journal.staged_files {
@@ -563,6 +557,7 @@ fn validate_transaction_id(transaction_id: &str) -> SnipResult<()> {
     if transaction_id.contains('/')
         || transaction_id.contains('\\')
         || transaction_id.contains("..")
+        || transaction_id == "."
     {
         return Err(SnipError::runtime_error(
             "invalid transaction ID",
@@ -597,7 +592,6 @@ fn load_exact_journal(
 ) -> SnipResult<TransactionJournal> {
     let jpath = transaction_dir.join(format!("txn-{transaction_id}.toml"));
 
-    // Reject symlinked journal files.
     if jpath.is_symlink() {
         return Err(SnipError::runtime_error(
             "symlinked transaction journal",
@@ -623,7 +617,6 @@ fn load_exact_journal(
     let journal: TransactionJournal = toml::from_str(&content)
         .map_err(|e| SnipError::toml_error("parse transaction journal", e))?;
 
-    // Verify the journal's internal ID matches the requested ID.
     if journal.id != transaction_id {
         return Err(SnipError::runtime_error(
             "transaction ID mismatch",
@@ -667,10 +660,8 @@ pub fn recover_transaction_by_id(
     // between lock acquisition and load/classification.
     crate::test_failpoints::mutation_barrier("recover-after-lock-before-load");
 
-    // Load the exact journal under the established lock.
     let journal = load_exact_journal(transaction_dir, transaction_id)?;
 
-    // Classify under lock — the authoritative classification.
     let actual = classify_journal_recovery(transaction_dir, &journal)?;
     if actual != expected {
         return Err(SnipError::runtime_error(
@@ -722,7 +713,6 @@ pub fn recover_transaction_by_id(
         }
     }
 
-    // Lock is released when dropped.
     drop(lock);
     Ok(())
 }
@@ -786,7 +776,6 @@ fn finalize_committed_local_transaction_locked(
 
     let mut finalized_journal = journal.clone();
 
-    // Complete the pending sync intent if not already recorded.
     match &journal.state {
         TransactionState::CommittedLocal { pending } => {
             let finalized = match pending {
@@ -1154,11 +1143,9 @@ pub fn validate_artifact_containment(
     let artifact_root = transaction_artifact_dir(state_dir, &journal.id);
 
     for staged in &journal.staged_files {
-        // Check backup path containment.
         if let Some(ref backup) = staged.backup_path {
             validate_contained_path(&artifact_root, backup, "backup_path")?;
         }
-        // Check durable staged path containment.
         if let Some(ref staged_path) = staged.durable_staged_path {
             validate_contained_path(&artifact_root, staged_path, "durable_staged_path")?;
         }
@@ -1302,7 +1289,6 @@ fn normalize_absolute_without_parent(path: &Path) -> Option<Vec<Component<'_>>> 
 /// `<root>/link/missing.bin` where `link` is a symlink to outside and the
 /// final file is absent.
 fn reject_symlinked_existing_prefixes(root: &Path, child: &Path) -> SnipResult<()> {
-    // Reject a symlinked artifact root.
     match fs::symlink_metadata(root) {
         Ok(meta) if meta.file_type().is_symlink() => {
             return Err(SnipError::runtime_error(
@@ -1414,7 +1400,6 @@ pub fn create_private_dir(path: &Path) -> SnipResult<()> {
         builder
             .create(path)
             .map_err(|e| SnipError::io_error("create private directory", path, e))?;
-        // Enforce permissions on existing directories too.
         let perms = fs::Permissions::from_mode(0o700);
         if let Err(e) = fs::set_permissions(path, perms) {
             return Err(SnipError::io_error(
@@ -1423,7 +1408,6 @@ pub fn create_private_dir(path: &Path) -> SnipResult<()> {
                 e,
             ));
         }
-        // Verify permissions were applied correctly.
         use std::os::unix::fs::MetadataExt;
         let actual_mode = fs::metadata(path)
             .map_err(|e| SnipError::io_error("stat private directory", path, e))?
@@ -1574,7 +1558,6 @@ pub fn finalize_transaction_cleanup(
     state_dir: &Path,
     journal: &mut TransactionJournal,
 ) -> SnipResult<()> {
-    // Determine the starting step from the journal state.
     let start_step = match &journal.state {
         TransactionState::CleaningUp { next_step, .. } => *next_step,
         _ => CleanupStep::Validate,
@@ -1628,7 +1611,6 @@ pub fn finalize_transaction_cleanup(
 
         match step {
             CleanupStep::Validate => {
-                // Validate artifact containment and remove staged files.
                 validate_artifact_containment(state_dir, journal)?;
                 crate::test_failpoints::maybe_failpoint(
                     crate::test_failpoints::failpoints::CLEANUP_AFTER_VALIDATION_BEFORE_STAGED,
@@ -1661,12 +1643,10 @@ pub fn finalize_transaction_cleanup(
                 );
                 // Fsync the parent directory to durably record the removal.
                 fsync_parent_dir(&jpath)?;
-                // Final step — journal is gone, no further state to persist.
                 continue;
             }
         }
 
-        // Persist progress after each step (except RemoveJournal).
         if idx + 1 < steps.len() {
             let next = steps[idx + 1];
             let outcome = match &journal.state {
@@ -1763,7 +1743,6 @@ pub fn apply_original_metadata(path: &Path, metadata: &OriginalFileMetadata) -> 
         mode &= 0o777; // strip setuid/setgid/sticky
 
         if metadata.readonly == Some(true) {
-            // Remove all write bits to honor the readonly state.
             mode &= !0o222;
         }
 
@@ -1774,7 +1753,6 @@ pub fn apply_original_metadata(path: &Path, metadata: &OriginalFileMetadata) -> 
     }
     #[cfg(not(unix))]
     {
-        // On Windows, readonly behavior is tested where relevant.
         if let Some(readonly) = metadata.readonly
             && let Ok(perms) = fs::metadata(path).map(|m| m.permissions())
         {
@@ -1866,7 +1844,6 @@ pub fn rollback_transaction(state_dir: &Path, journal: &TransactionJournal) -> S
 
         match staged.action {
             StagedAction::Create if !staged.existed_before => {
-                // This file was created by the transaction — remove it.
                 if staged.original_path.exists() {
                     fs::remove_file(&staged.original_path).map_err(|e| {
                         SnipError::io_error(
@@ -1876,7 +1853,6 @@ pub fn rollback_transaction(state_dir: &Path, journal: &TransactionJournal) -> S
                         )
                     })?;
                 }
-                // Verify absence
                 if staged.original_path.exists() {
                     return Err(SnipError::runtime_error(
                         "Rollback verification failed",
@@ -1930,10 +1906,8 @@ pub fn rollback_transaction(state_dir: &Path, journal: &TransactionJournal) -> S
                             }
                         }
 
-                        // Verify metadata after content installation.
                         verify_metadata(&staged.original_path, &staged.original_metadata)?;
                     } else if !staged.existed_before {
-                        // No backup and file didn't exist before — verify absence
                         if staged.original_path.exists() {
                             return Err(SnipError::runtime_error(
                                 "Rollback verification failed",
@@ -1954,7 +1928,6 @@ pub fn rollback_transaction(state_dir: &Path, journal: &TransactionJournal) -> S
                         ));
                     }
                 } else if !staged.existed_before {
-                    // No backup and file didn't exist before — verify absence
                     if staged.original_path.exists() {
                         return Err(SnipError::runtime_error(
                             "Rollback verification failed",
@@ -1976,7 +1949,6 @@ pub fn rollback_transaction(state_dir: &Path, journal: &TransactionJournal) -> S
             }
         }
 
-        // Durably advance rollback progress (completed position + 1)
         rb_journal.state = TransactionState::RollingBack {
             next_rollback_position: position + 1,
         };
@@ -2036,7 +2008,6 @@ pub fn write_sync_verify(path: &Path, bytes: &[u8]) -> SnipResult<String> {
             .map_err(|e| SnipError::io_error("sync staged file", path, e))?;
         drop(file);
 
-        // Verify permissions were applied correctly.
         use std::os::unix::fs::MetadataExt;
         let actual_mode = fs::metadata(path)
             .map_err(|e| SnipError::io_error("stat staged file", path, e))?
@@ -2064,7 +2035,6 @@ pub fn write_sync_verify(path: &Path, bytes: &[u8]) -> SnipResult<String> {
         drop(file);
     }
 
-    // Reopen and verify from disk.
     let read_back = fs::read(path)
         .map_err(|e| SnipError::io_error("reopen staged file for verification", path, e))?;
     let actual = sha256_hex(&read_back);
@@ -2081,7 +2051,6 @@ pub fn write_sync_verify(path: &Path, bytes: &[u8]) -> SnipResult<String> {
         ));
     }
 
-    // Sync the parent directory where supported.
     sync_parent_dir(path);
 
     Ok(actual)
@@ -2189,7 +2158,6 @@ pub fn gate_mutation_on_interrupted_transactions(
         ));
     }
 
-    // Classify all journals.
     let classified: Vec<(TransactionJournal, RecoveryClass)> = inventory
         .journals
         .iter()
@@ -2216,7 +2184,6 @@ pub fn gate_mutation_on_interrupted_transactions(
         }
     }
 
-    // Collect actionable journals (those needing recovery).
     let actionable: Vec<_> = classified
         .iter()
         .filter(|(_, class)| !matches!(class, RecoveryClass::RemoveTerminalJournal))
@@ -2997,7 +2964,7 @@ state = "Prepared"
     }
 
     // =========================================================================
-    // Workstream A: recover_transaction_by_id under lock tests
+    // recover_transaction_by_id under lock tests
     // =========================================================================
 
     /// Helper: write a journal directly into the transaction directory.
@@ -3172,6 +3139,7 @@ state = "Prepared"
         assert!(validate_transaction_id("").is_err());
         assert!(validate_transaction_id("../x").is_err());
         assert!(validate_transaction_id("a/b").is_err());
+        assert!(validate_transaction_id(".").is_err());
         assert!(validate_transaction_id("a\\b").is_err());
     }
 
@@ -3200,7 +3168,7 @@ state = "Prepared"
     }
 
     // =========================================================================
-    // Workstream C: Fallible artifact ownership inspection tests
+    // Fallible artifact ownership inspection tests
     // =========================================================================
 
     #[cfg(unix)]
@@ -3379,7 +3347,7 @@ state = "Prepared"
     }
 
     // =========================================================================
-    // Workstream A: Scanner identity validation tests
+    // Scanner identity validation tests
     // =========================================================================
 
     #[test]
@@ -3516,7 +3484,7 @@ state = "Prepared"
     }
 
     // =========================================================================
-    // Workstream A (Phase 11L): Lexical containment exact tests
+    // Lexical containment exact tests
     //
     // Pin the `Component::ParentDir` lexical-traversal defect and prove
     // the complete missing-path safety contract:

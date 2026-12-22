@@ -1,7 +1,7 @@
 //! Auto-sync cross-process and concurrency hardening tests.
 //!
-//! Covers Workstream D (Cross-Process and Concurrency Hardening) and
-//! Workstream I (Process Lifecycle and Platform Validation).
+//! Covers cross-process and concurrency hardening, plus process lifecycle
+//! and platform validation.
 
 mod support;
 

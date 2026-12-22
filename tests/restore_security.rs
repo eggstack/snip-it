@@ -1,4 +1,4 @@
-//! Restore path validation and security tests (Workstream C).
+//! Restore path validation and security tests.
 //!
 //! Exercises every rejection class in the backup-relative path validator
 //! and verifies that restore rejects unsafe source artifacts.

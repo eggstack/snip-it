@@ -1,7 +1,7 @@
 //! Auto-sync lifecycle tests: debounce correctness, coalescing,
 //! and state machine validation.
 //!
-//! Covers Workstream C (Debounce and Coalescing Correctness).
+//! Covers debounce and coalescing correctness.
 
 mod support;
 

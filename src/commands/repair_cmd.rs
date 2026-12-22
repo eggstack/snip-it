@@ -257,19 +257,18 @@ pub fn run(
 ) -> SnipResult<RepairExitStatus> {
     let mut report = RepairReport::default();
 
-    // Step 1: Validate and collect repair candidates
     collect_repair_candidates(&mut report, library.as_deref())?;
 
-    // Step 2: Handle interrupted transactions
     collect_transaction_repairs(&mut report)?;
 
-    // Step 3: Apply if requested (before emitting the report)
-    if apply && !report.items.is_empty() {
+    // `--dry-run` wins over `--apply`: a dry run never writes, and
+    // `command_behavior()` already classifies the dry-run spelling as
+    // read-only, so honouring `--apply` here would contradict it.
+    if apply && !dry_run && !report.items.is_empty() {
         let safe_items: Vec<RepairItem> = report.items.iter().filter(|i| i.safe).cloned().collect();
 
         if safe_items.is_empty() {
             report.exit_status = RepairExitStatus::UnsafeOnly;
-            // Emit exactly one final report.
             if json {
                 emit_json_report(&report)?;
             } else {
@@ -279,7 +278,6 @@ pub fn run(
             return Ok(report.exit_status);
         }
 
-        // Create backup before applying
         let backup_dir = create_repair_backup()?;
         report.backups.push(backup_dir);
 
@@ -296,7 +294,6 @@ pub fn run(
             }
         }
 
-        // Count skipped (unsafe) items
         report.skipped = report.items.len() - safe_items.len();
 
         if report.failed > 0 {
@@ -324,7 +321,6 @@ pub fn run(
         eprintln!("\n(dry run — no changes made)");
     }
 
-    // Step 4: Emit exactly one final report (after all work is complete)
     if json {
         emit_json_report(&report)?;
     } else {
@@ -355,7 +351,6 @@ fn collect_repair_candidates(report: &mut RepairReport, library: Option<&str>) -
     let scan = mgr.scan_libraries()?;
     let libraries_dir = mgr.get_libraries_dir().clone();
 
-    // If a specific library was requested, only check that one
     let library_files: Vec<PathBuf> = if let Some(name) = library {
         let path = libraries_dir.join(format!("{name}.toml"));
         if path.exists() {
@@ -381,7 +376,6 @@ fn collect_repair_candidates(report: &mut RepairReport, library: Option<&str>) -
                 for snippet in &snippets.snippets {
                     active_ids.push(snippet.id.clone());
                 }
-                // Check for empty IDs
                 for (i, snippet) in snippets.snippets.iter().enumerate() {
                     if snippet.id.is_empty() {
                         push_repair_item(
@@ -414,7 +408,6 @@ fn collect_repair_candidates(report: &mut RepairReport, library: Option<&str>) -
                     }
                 }
 
-                // Check for missing timestamps
                 for (i, snippet) in snippets.snippets.iter().enumerate() {
                     if snippet.created_at == 0 || snippet.updated_at == 0 {
                         push_repair_item(
@@ -686,19 +679,16 @@ fn collect_orphan_artifact_repairs(report: &mut RepairReport, state_dir: &Path) 
                 && path
                     .file_stem()
                     .is_some_and(|s| s.to_string_lossy().starts_with("txn-"))
+                && let Some(stem) = path.file_stem()
             {
-                // Extract the UUID from `txn-<uuid>.toml`.
-                if let Some(stem) = path.file_stem() {
-                    let name = stem.to_string_lossy();
-                    if let Some(uuid) = name.strip_prefix("txn-") {
-                        journal_ids.insert(uuid.to_string());
-                    }
+                let name = stem.to_string_lossy();
+                if let Some(uuid) = name.strip_prefix("txn-") {
+                    journal_ids.insert(uuid.to_string());
                 }
             }
         }
     }
 
-    // Check each artifact directory for a matching journal.
     for entry in fs::read_dir(&artifacts_root)
         .map_err(|e| SnipError::io_error("read artifacts directory", artifacts_root.clone(), e))?
     {
@@ -739,9 +729,8 @@ fn apply_repair(item: &RepairItem) -> SnipResult<()> {
 
     match &item.action {
         RepairAction::PruneOrphanedUsage => {
-            // Prune orphaned usage entries
             let mut usage_index = crate::usage::UsageIndex::load();
-            let active_ids = collect_active_snippet_ids();
+            let active_ids = collect_active_snippet_ids()?;
             usage_index.prune(&active_ids);
             usage_index.save()?;
         }
@@ -749,7 +738,6 @@ fn apply_repair(item: &RepairItem) -> SnipResult<()> {
             // Safe orphan deletion: use target_path (not string parsing),
             // validate containment, and reject symlinks.
             if let Some(ref path) = item.target_path {
-                // Validate the path is within the transaction state directory.
                 let state_dir =
                     crate::auto_sync::notification::derive_state_dir().join(".transaction");
                 let artifacts_root = state_dir.join("artifacts");
@@ -769,7 +757,6 @@ fn apply_repair(item: &RepairItem) -> SnipResult<()> {
                     ));
                 }
 
-                // Reject symlinks.
                 if path.is_symlink() {
                     return Err(SnipError::runtime_error(
                         "Orphaned artifact is a symlink",
@@ -917,23 +904,29 @@ fn apply_repair(item: &RepairItem) -> SnipResult<()> {
 }
 
 /// Collect all active snippet IDs across all libraries.
-fn collect_active_snippet_ids() -> Vec<String> {
+///
+/// Fails closed: a library that cannot be read makes the ID set incomplete,
+/// and pruning usage against an incomplete set would delete usage entries for
+/// snippets that still exist.
+fn collect_active_snippet_ids() -> SnipResult<Vec<String>> {
+    let mgr = LibraryManager::new()?;
+    let scan = mgr.scan_libraries()?;
+    collect_active_snippet_ids_from(&scan.disk_library_paths())
+}
+
+/// Collect the snippet IDs held by the given library files.
+///
+/// Fails closed: one unreadable library aborts the collection rather than
+/// yielding a partial ID set.
+fn collect_active_snippet_ids_from(library_paths: &[PathBuf]) -> SnipResult<Vec<String>> {
     let mut ids = Vec::new();
-    let mgr = match LibraryManager::new() {
-        Ok(m) => m,
-        Err(_) => return ids,
-    };
-    let Ok(scan) = mgr.scan_libraries() else {
-        return ids;
-    };
-    for path in scan.disk_library_paths() {
-        if let Ok(snippets) = crate::library::load_library(&path) {
-            for snippet in &snippets.snippets {
-                ids.push(snippet.id.clone());
-            }
+    for path in library_paths {
+        let snippets = crate::library::load_library(path)?;
+        for snippet in &snippets.snippets {
+            ids.push(snippet.id.clone());
         }
     }
-    ids
+    Ok(ids)
 }
 
 /// Create a timestamped, manifest-backed repair backup restorable by `snp restore`.
@@ -1233,5 +1226,28 @@ mod tests {
             let auto = action.repairability() == DiagnosticRepairability::Auto;
             assert_eq!(safe, auto, "mismatch for {action:?}");
         }
+    }
+
+    #[test]
+    fn test_collect_active_snippet_ids_fails_closed_on_unreadable_library() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let readable = dir.path().join("readable.toml");
+        fs::write(
+            &readable,
+            "[[snippets]]\nid = \"live-1\"\ndescription = \"live\"\ncommand = \"echo hi\"\n",
+        )
+        .expect("write readable library");
+        let unreadable = dir.path().join("unreadable.toml");
+        fs::write(&unreadable, "[[snippets]\nid = \"broken\"\n").expect("write broken library");
+
+        let ids = collect_active_snippet_ids_from(&[readable.clone(), unreadable.clone()]);
+        assert!(
+            ids.is_err(),
+            "an unreadable library must abort the collection instead of \
+             yielding a partial ID set"
+        );
+
+        let ids = collect_active_snippet_ids_from(&[readable]).expect("readable libraries");
+        assert_eq!(ids, vec!["live-1".to_string()]);
     }
 }

@@ -9,7 +9,7 @@ mod support;
 use std::fs;
 use support::helpers::*;
 
-// ── Workstream L: Schema and Compatibility ──
+// ── Schema and Compatibility ──
 
 /// Old config files without auto-sync fields should load with auto_sync disabled.
 #[test]
@@ -342,7 +342,7 @@ auto_sync_failure = "warn"
     }
 }
 
-// ── Workstream E: Failure Policy Closure ──
+// ── Failure Policy Closure ──
 
 /// Ignore failure mode: local command succeeds, no user-facing warning.
 #[test]
@@ -550,7 +550,7 @@ auto_sync_failure = "{mode}"
     }
 }
 
-// ── Workstream J: Status and Recovery UX ──
+// ── Status and Recovery UX ──
 
 /// Doctor --compatibility shows auto-sync status when configured.
 #[test]

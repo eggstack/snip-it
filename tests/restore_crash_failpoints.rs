@@ -1,4 +1,4 @@
-//! Restore crash failpoint tests (Workstream G).
+//! Restore crash failpoint tests.
 //!
 //! Proves the production transaction protocol by killing the real `snp
 //! restore` binary at production failpoints and verifying exact recovery.
@@ -481,7 +481,7 @@ is_primary = true
     let old_lib_hash = sha256_hex(old_lib_content.as_bytes());
     let old_index_hash = sha256_hex(old_index_content.as_bytes());
 
-    // Phase 0: Fixture hygiene. Run a read-only repair dry-run to confirm
+    // Fixture hygiene. Run a read-only repair dry-run to confirm
     // the fixture has no unrelated safe repairs. Any pre-existing safe
     // repairs would otherwise add to the applied count and invalidate the
     // exact one-action proof below.
@@ -515,7 +515,7 @@ is_primary = true
         "fixture must have zero pre-existing repair items: {preflight_stdout}"
     );
 
-    // Phase 1: Start restore with injected error after second install.
+    // Start restore with injected error after second install.
     // This triggers rollback. The rollback failpoint aborts before the
     // first rollback action completes.
     let mut cmd = snp_in(&config_dir);
@@ -551,7 +551,7 @@ is_primary = true
     // No pending marker should exist.
     assert_eq!(count_pending_generations(&config_dir), 0);
 
-    // Phase 2: Recovery — run `snp repair --apply --json` to complete the
+    // Recovery — run `snp repair --apply --json` to complete the
     // interrupted rollback. The first recovery must exit exactly 0 and
     // report exactly one applied action (the interrupted transaction
     // rollback) with zero failures.
@@ -614,7 +614,7 @@ is_primary = true
         "no journals should remain after recovery"
     );
 
-    // Phase 3: Repeat recovery to prove idempotence.
+    // Repeat recovery to prove idempotence.
     // No journals remain, so the second repair must exit exactly 0 with
     // an exact no-op (applied=0, failed=0).
     let recovery2 = run_repair(&config_dir);
@@ -675,7 +675,7 @@ is_primary = true
     let old_lib_hash = sha256_hex(old_lib_content.as_bytes());
     let old_index_hash = sha256_hex(old_index_content.as_bytes());
 
-    // Phase 0: Fixture hygiene — see test_crash_during_first_rollback.
+    // Fixture hygiene — see test_crash_during_first_rollback.
     let preflight_output = snp_in(&config_dir)
         .args(["repair", "--dry-run", "--json"])
         .env("SNP_TEST_CREDENTIAL_FILE", "/nonexistent/cred")
@@ -698,7 +698,7 @@ is_primary = true
         "fixture must have zero pre-existing repair items"
     );
 
-    // Phase 1: Start restore with injected error after second install.
+    // Start restore with injected error after second install.
     // The rollback failpoint aborts before the second rollback action
     // completes (after the first rollback action has completed and
     // progress is persisted).
@@ -735,7 +735,7 @@ is_primary = true
     // No pending marker should exist.
     assert_eq!(count_pending_generations(&config_dir), 0);
 
-    // Phase 2: Recovery — run `snp repair --apply --json`. The first
+    // Recovery — run `snp repair --apply --json`. The first
     // recovery must exit exactly 0, report exactly one applied action,
     // and report zero failures.
     let recovery = run_repair(&config_dir);
@@ -784,7 +784,7 @@ is_primary = true
     // No journals after recovery.
     assert_eq!(find_journals(&txn_dir).len(), 0);
 
-    // Phase 3: Repeat recovery to prove idempotence.
+    // Repeat recovery to prove idempotence.
     let recovery2 = run_repair(&config_dir);
     assert_eq!(
         recovery2.status.code(),

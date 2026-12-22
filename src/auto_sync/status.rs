@@ -125,7 +125,6 @@ pub fn read_status_typed(state_dir: &Path) -> StatusRead {
         ));
     }
 
-    // Validate integrity
     let stored = status.integrity;
     status.integrity = 0;
     let computed = compute_integrity(&status);
@@ -159,7 +158,6 @@ pub fn write_status(state_dir: &Path, status: &AutoSyncStatus) -> Result<(), Str
 
     let content = toml::to_string_pretty(&to_write).map_err(|e| format!("serialize: {e}"))?;
 
-    // Enforce bounded file size
     if content.len() > 8192 {
         return Err(format!("status file too large: {} bytes", content.len()));
     }

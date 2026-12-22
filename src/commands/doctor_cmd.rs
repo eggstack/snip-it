@@ -111,7 +111,6 @@ fn map_snapshot_diagnostic(d: &StatusDiagnostic, compat_mode: bool) -> Compatibi
             "auto_sync_status".to_string(),
         ),
         "ATTENTION_REQUIRED" => {
-            // Map based on the message content which contains the failure class
             let lower = d.message.to_lowercase();
             let code = if lower.contains("authentication") {
                 "sync.attention.authentication"
@@ -210,11 +209,9 @@ fn build_pet_report(
     let mut report = DoctorReport::new(strict);
     report.source = Some(source_path.display().to_string());
 
-    // Raw TOML structural analysis
     let structural = detect_unknown_fields(content);
     report.diagnostics.extend(structural);
 
-    // Parse into Snippets
     let pet_snippets = match parse_pet_toml(content) {
         Ok(s) => s,
         Err(e) => {
@@ -226,16 +223,13 @@ fn build_pet_report(
 
     report.total_entries = pet_snippets.snippets.len();
 
-    // Analyze each entry
     for (i, pet) in pet_snippets.snippets.iter().enumerate() {
         let entry_diags = analyze_entry(i, pet);
         report.diagnostics.extend(entry_diags);
     }
 
-    // Detect unsupported pet-specific concepts
     detect_unsupported_concepts(&pet_snippets, &mut report);
 
-    // Detect destination naming conflicts
     let lib_name = source_path
         .file_stem()
         .and_then(|s| s.to_str())
@@ -256,14 +250,11 @@ fn build_pet_report(
         });
     }
 
-    // Detect duplicates within the source file
     let (duplicates, dup_diags) = detect_duplicates(&pet_snippets.snippets);
     report.duplicates.extend(duplicates);
     report.diagnostics.extend(dup_diags);
 
-    // Populate normalization preview
     for (i, pet) in pet_snippets.snippets.iter().enumerate() {
-        // Timestamp normalization
         if pet.created_at == 0 || pet.updated_at == 0 {
             report.normalizations.push(NormalizationRecord {
                 entry_index: i,
@@ -275,7 +266,6 @@ fn build_pet_report(
                 normalized: "will be set to current time".to_string(),
             });
         }
-        // Sync field clearing
         if !pet.device_id.is_empty() || pet.deleted {
             report.normalizations.push(NormalizationRecord {
                 entry_index: i,
@@ -292,7 +282,6 @@ fn build_pet_report(
                 normalized: "device_id cleared, deleted=false".to_string(),
             });
         }
-        // ID regeneration
         if !pet.id.is_empty() {
             report.normalizations.push(NormalizationRecord {
                 entry_index: i,
@@ -345,7 +334,6 @@ fn build_pet_report(
         report.detected_capabilities.push("tags".to_string());
     }
 
-    // Build recommended import command
     let (info_count, warn_count, error_count) = diagnostic_counts(&report.diagnostics);
     let has_errors = error_count > 0;
 
@@ -359,7 +347,6 @@ fn build_pet_report(
     };
     report.recommended_import_command = Some(import_cmd);
 
-    // Add suggestion to error diagnostics
     for diag in &mut report.diagnostics {
         if diag.severity == DiagnosticSeverity::Error && diag.suggestion.is_none() {
             diag.suggestion = Some("Fix this entry before importing".to_string());
@@ -375,13 +362,11 @@ fn build_pet_report(
 /// Detect pet-specific concepts that snp cannot handle.
 fn detect_unsupported_concepts(snippets: &Snippets, report: &mut DoctorReport) {
     for (i, pet) in snippets.snippets.iter().enumerate() {
-        // Check for malformed variable placeholders (unmatched < without >)
         let command = &pet.command;
         let mut angle_depth = 0i32;
         let mut chars = command.chars().peekable();
         while let Some(c) = chars.next() {
             if c == '\\' {
-                // Skip escaped characters
                 chars.next();
                 continue;
             }
@@ -390,7 +375,6 @@ fn detect_unsupported_concepts(snippets: &Snippets, report: &mut DoctorReport) {
             } else if c == '>' {
                 angle_depth -= 1;
                 if angle_depth < 0 {
-                    // Unmatched closing >
                     report.diagnostics.push(CompatibilityDiagnostic {
                         code: diagnostic_code("W-MALFORMED-VAR"),
                         entry_index: Some(i),
@@ -421,7 +405,6 @@ fn detect_unsupported_concepts(snippets: &Snippets, report: &mut DoctorReport) {
             });
         }
 
-        // Check for pet-specific fields that indicate unsupported concepts
         if !pet.folders.is_empty() {
             report.diagnostics.push(CompatibilityDiagnostic {
                 code: diagnostic_code("I-FIELD-FOLDERS"),
@@ -474,7 +457,6 @@ fn build_compatibility_report(strict: bool) -> SnipResult<DoctorReport> {
     let mut report = DoctorReport::new(strict);
     report.source = None;
 
-    // Check binary version
     let exe_path = std::env::current_exe().ok();
     let exe_display = exe_path
         .as_ref()
@@ -490,7 +472,6 @@ fn build_compatibility_report(strict: bool) -> SnipResult<DoctorReport> {
         span: None,
     });
 
-    // Check config directory
     let config_dir = crate::utils::config::get_config_dir();
     if config_dir.exists() {
         let writable = fs::metadata(&config_dir)
@@ -532,7 +513,6 @@ fn build_compatibility_report(strict: bool) -> SnipResult<DoctorReport> {
         });
     }
 
-    // Check library directory
     let libraries_dir = config_dir.join("libraries");
     if libraries_dir.exists() {
         report.diagnostics.push(CompatibilityDiagnostic {
@@ -613,7 +593,6 @@ fn build_compatibility_report(strict: bool) -> SnipResult<DoctorReport> {
         }
     }
 
-    // Check sync config presence
     let sync_path = crate::utils::config::get_sync_config_path();
     if sync_path.exists() {
         match crate::config::load_sync_settings() {
@@ -664,7 +643,6 @@ fn build_compatibility_report(strict: bool) -> SnipResult<DoctorReport> {
         });
     }
 
-    // Check shell availability
     for shell_name in &["bash", "zsh", "fish"] {
         let found = std::process::Command::new("which")
             .arg(shell_name)
@@ -699,7 +677,6 @@ fn build_compatibility_report(strict: bool) -> SnipResult<DoctorReport> {
         }
     }
 
-    // Release 1: Check snp select availability
     let select_available = std::process::Command::new("snp")
         .args(["select", "--help"])
         .stdout(std::process::Stdio::null())
@@ -730,7 +707,6 @@ fn build_compatibility_report(strict: bool) -> SnipResult<DoctorReport> {
         });
     }
 
-    // Release 2: Check acquisition flags in snp new --help
     let new_help = std::process::Command::new("snp")
         .args(["new", "--help"])
         .output()
@@ -808,7 +784,6 @@ fn build_compatibility_report(strict: bool) -> SnipResult<DoctorReport> {
         span: None,
     });
 
-    // Release 3: Verify choice-variable parser
     let choice_test =
         crate::utils::variables::parse_variables("echo <color=|_red_||_green_||_blue_||>");
     let has_choice_support = choice_test.iter().any(|v| {
@@ -840,7 +815,6 @@ fn build_compatibility_report(strict: bool) -> SnipResult<DoctorReport> {
         });
     }
 
-    // Shell syntax validation: generate snp shell init and check syntax
     for shell_name in &["bash", "zsh", "fish"] {
         let shell_found = std::process::Command::new("which")
             .arg(shell_name)
@@ -942,7 +916,6 @@ fn build_compatibility_report(strict: bool) -> SnipResult<DoctorReport> {
         }
     }
 
-    // Editor configuration
     let editor = std::env::var("EDITOR").ok();
     let visual = std::env::var("VISUAL").ok();
 
@@ -975,7 +948,6 @@ fn build_compatibility_report(strict: bool) -> SnipResult<DoctorReport> {
         });
     }
 
-    // Canonical Pet TOML loading check
     let pet_parse_test = parse_pet_toml(
         r#"
 [[snippets]]
@@ -1008,7 +980,6 @@ command = "echo ok"
         }
     }
 
-    // Known legacy paths
     let home = std::env::var("HOME").unwrap_or_default();
     if !home.is_empty() {
         let legacy_single_file = PathBuf::from(&home).join(".config/snippets.toml");
@@ -1116,14 +1087,12 @@ fn check_shell_init(shell_name: &str, report: &mut DoctorReport, strict: bool) {
         }
     };
 
-    // Generate the init code
     let code = match shell_type {
         ShellType::Bash => shell_cmd::generate_bash(),
         ShellType::Zsh => shell_cmd::generate_zsh(),
         ShellType::Fish => shell_cmd::generate_fish(),
     };
 
-    // Check if shell is available
     let shell_found = std::process::Command::new("which")
         .arg(shell_name)
         .stdout(std::process::Stdio::null())
@@ -1153,7 +1122,6 @@ fn check_shell_init(shell_name: &str, report: &mut DoctorReport, strict: bool) {
         return;
     }
 
-    // Write init code to a temp file for syntax checking
     let tmp = match tempfile::NamedTempFile::new() {
         Ok(t) => t,
         Err(e) => {
@@ -1184,7 +1152,6 @@ fn check_shell_init(shell_name: &str, report: &mut DoctorReport, strict: bool) {
         return;
     }
 
-    // Run syntax check
     let output = match shell_type {
         ShellType::Bash => std::process::Command::new("bash")
             .args(["-n"])
@@ -1306,12 +1273,10 @@ pub fn run(
         DoctorReport::new(strict)
     };
 
-    // Run shell init checks if requested
     if let Some(ref shell_name) = check_shell {
         check_shell_init(shell_name, &mut report, strict);
     }
 
-    // Emit report
     match report_format {
         DiagnosticReportFormat::Human => {
             emit_human_report(&report);
@@ -1324,7 +1289,6 @@ pub fn run(
         }
     }
 
-    // Determine exit code
     let has_errors = report
         .diagnostics
         .iter()

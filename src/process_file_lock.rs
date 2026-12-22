@@ -295,7 +295,6 @@ fn inner_acquire(path: &Path, purpose: &str) -> Result<ProcessFileLock, ProcessF
         .truncate(false)
         .open(path)?;
 
-    // Attempt the kernel lock.
     #[cfg(unix)]
     {
         use std::os::fd::AsRawFd;

@@ -1,4 +1,4 @@
-//! Read-only command recovery suppression tests (Workstream B).
+//! Read-only command recovery suppression tests.
 //!
 //! Proves that read-only commands (status, get, list, validate, backup,
 //! doctor, search --help, library list, library show, restore --dry-run)

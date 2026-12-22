@@ -1374,7 +1374,7 @@ fn test_serialization_matrix_no_normalization_strip_or_trim() {
 }
 
 // ============================================================
-// Phase 14B: Fail-closed on malformed TOML
+// Fail-closed on malformed TOML
 // ============================================================
 
 #[test]
@@ -1455,7 +1455,7 @@ fn test_empty_libraries_toml_returns_default_manager() {
 }
 
 // ============================================================
-// Phase 14B: Deterministic ID normalization
+// Deterministic ID normalization
 // ============================================================
 
 #[test]
@@ -1788,7 +1788,7 @@ command = "echo dup"
     );
 }
 
-// ── Plan 009: canonical read-only resolution + shared inspection ──
+// ── canonical read-only resolution + shared inspection ──
 
 fn write_index(dir: &std::path::Path, libs: &[LibraryMeta]) {
     let config = LibraryConfig {

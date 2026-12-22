@@ -1265,13 +1265,11 @@ impl Database {
                 let mut new_hash = stored.clone();
                 let mut new_prefix = prefix.clone();
 
-                // Migrate plaintext to hashed
                 if !stored.starts_with("$argon2") {
                     new_hash = hash_api_key(&stored)?;
                     needs_update = true;
                 }
 
-                // Backfill prefix if missing
                 if prefix.is_none() {
                     if stored.starts_with("$argon2") {
                         // Legacy hashed key: derive a stable prefix from the stored hash.
