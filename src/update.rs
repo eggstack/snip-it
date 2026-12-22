@@ -1026,7 +1026,7 @@ mod tests {
         InstallMethod::Direct
     }
 
-    /// Plan 014 transport tests. These use the `test-support` endpoint
+    /// Transport tests. These use the `test-support` endpoint
     /// injection seam to point the updater at a tiny standard-library HTTP
     /// fixture (no mock framework, no second HTTP client). Each fixture
     /// serves plain HTTP on loopback; production-policy cases pass

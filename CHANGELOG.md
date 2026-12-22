@@ -7,6 +7,167 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Sync uploads now split on the server's per-request snippet count.** The
+  client bounded an upload batch by encoded bytes only, so a library holding
+  more than 10,000 small snippets produced a request the server rejects with
+  `InvalidArgument` — a library that size could never sync. Batches are now
+  capped at the server's `DEFAULT_MAX_SYNC_SNIPPETS` as well as the byte
+  ceiling.
+
+- **`snp repair --dry-run --apply` no longer mutates.** `--dry-run` now wins
+  over `--apply`, matching the read-only startup policy the dry-run spelling
+  is already classified under.
+
+- **A snippet ID containing non-ASCII characters no longer panics** in
+  `snp sync` dry-run output; the ID preview truncates at a character
+  boundary.
+
+- **`snp repair --apply` no longer prunes usage entries from an incomplete
+  library scan.** The orphan-usage repair collected snippet IDs from every
+  library and silently skipped any library it could not read, so a corrupt
+  library made the prune believe its snippets were gone and delete their
+  usage history. The collection now fails closed: an unreadable library
+  aborts the prune instead of yielding a partial ID set. The repair is
+  reported as a failure and the other repairs still apply.
+
+### Changed
+
+- **Library-name normalization is defined in one place.** The sync
+  create-library path and the library-recovery path now share one helper
+  instead of repeating the same rule.
+
+- **A transaction ID of `.` is rejected**, so a journal can no longer resolve
+  its artifacts to the shared `artifacts/` directory.
+
+### Documentation
+
+- Removed the development-plan scaffolding that had leaked into the source as
+  `Phase N` / `Step N` markers, `Plan 0NN` references, and `Workstream X`
+  markers. The facts they carried now live only in the owning architecture
+  documents, and the closed-plan references in those documents are gone.
+- Added `scripts/citation_check.py`: the mechanical `file:line` citation check
+  that the documentation-authoring skill prescribed but which did not exist
+  in the repository. It resolves a cited path relative to the repository root
+  or to the citing document, and falls back to the repo-wide basename index
+  when exactly one file carries that name, so a bare `doctor_cmd.rs:42`
+  citation is checked rather than skipped. A citation whose target cannot be
+  found at all is reported as an unresolved target instead of being ignored.
+- `scripts/citation_check.py` now separates live contracts from historical
+  records. Findings under `architecture/`, `.skills/`, `docs/`, and the root
+  documents block; findings under `plans/` are reported as `historical-drift`
+  and do not block. A plan is the record of work that already happened: the
+  code it cites may have been restructured away since, so a citation that no
+  longer resolves is evidence of that history rather than an error to repair,
+  and re-pointing it would rewrite the record. `--strict-plans` makes them
+  blocking too.
+- `scripts/citation_check.py` now resolves a bare `:NNN` shorthand against the
+  file the surrounding prose is about, instead of against whatever file was
+  cited last anywhere in the document. The context comes from a path named
+  earlier on the same line, from the `// path/to/file.rs` header that opens a
+  fenced code block, or from the document's own subject file. The previous
+  rule checked claims against the wrong file, which both invented findings
+  and hid real ones.
+- The `file:line` citations in the architecture, skills, and contract
+  documents now all resolve: `scripts/citation_check.py` reports no blocking
+  finding across every citation target it checks. 595 of them pointed at a
+  line that did not contain the symbol the prose cited; each now points at
+  that symbol's declaration or block.
+- The `file:line` citations in the architecture, skills, and contract
+  documents were re-derived against the current tree: a content-preserving
+  remap corrected the line numbers that a comment-cleanup pass had shifted,
+  citations whose anchor had been deleted were re-pointed at the construct
+  the prose actually claims, and citations naming an upstream crate path were
+  relabelled as upstream rather than as repo lines.
+- Added `scripts/citation_anchor_check.py`: the semantic half of the citation
+  check. `scripts/citation_check.py` proves that a cited line exists and is
+  not blank, which a citation that drifted three lines still satisfies. The
+  new script indexes every Rust definition in the tree and reports a table row
+  that names a symbol but whose citations never reach that symbol's
+  declaration. Symbols the tree defines in more than one place are skipped,
+  because those are call-site references, and `plans/` findings are reported
+  as `historical-drift` unless `--strict-plans` is passed.
+- Re-anchored the documentation citations that named the right construct but
+  pointed at the wrong line: a table row that lists several items now cites
+  each item's own declaration, and prose citations that drifted after the
+  comment-cleanup pass point at the statement they claim. The mechanical and
+  the semantic citation checks both report no blocking finding.
+- **Corrected four documentation claims that were wrong, not merely
+  mis-anchored.** `restore`'s stale-lock quarantine *is* ownership-verified
+  — it goes through the same `acquire_owned_lock` protocol as the other
+  record locks — and `save_premade_library` *does* take the mutation gate
+  and the local-data lock like every other mutator. The
+  `W-LIB-INDEX-UNREADABLE` diagnostic is no longer emitted by any command,
+  so its rows were dropped from the validate and persistence documents. The
+  `Snippets` record is defined in the `snip-format` crate, not in
+  `src/library/model.rs`.
+- Completed the citation re-anchoring pass over the remaining live
+  documents: a table row that names several items now cites each item's own
+  declaration, prose citations point at the statement they claim, and rows
+  that carried the same citation twice now cite the two different call
+  sites. `scripts/citation_check.py` and `scripts/citation_anchor_check.py`
+  both report no blocking finding.
+- **The command reference now teaches the short forms.** Most commands answer
+  to an abbreviation — `snp l` for `snp list`, `snp c` for `snp clip`, `snp y c`
+  for `snp sync config` — and `snp --help` does not list them. The README, the
+  command overview, and the user guide each carry a **Short** column, so the
+  abbreviation is discoverable without leaving the documents.
+- **`snp` on its own is now documented as the shortest way to run a snippet.**
+  It is the run command with no flags: the same filter, library, sort, and sync
+  defaults, and the same TUI. A regression test in
+  `tests/cli_surface_compat.rs` pins the two spellings to identical output and
+  exit status, and the sort-option mapping was lifted out of the interactive
+  loop into `initial_filter_state` so a unit test can assert that the two
+  spellings open the list in the same state.
+- **The documents in `docs/` no longer point at planning files.** The links to
+  the planning registry and to the architecture decision records were replaced
+  with the decision itself, and an internal deep-dive link was dropped from the
+  MCP page.
+- **The architecture documents and the security policy no longer defer a
+  normative rule to a planning file.** The four remaining `plans/adrs/` links
+  in `architecture/overview.md`, `architecture/encryption.md`, and
+  `SECURITY.md` were replaced with the decision they carried, so a reader who
+  arrives from `docs/` never lands on a plan. The repository-layout map and the
+  planning-registry row of the deep-dive index still name the `plans/`
+  directory, because they describe the tree rather than defer a rule to it.
+- **The documentation citations were re-anchored after the sort-option mapping
+  moved.** Lifting the mapping out of the interactive loop shifted every line
+  reference into `src/ui/mod.rs`; the 268 citations that pointed there were
+  remapped with a content-preserving line mapping, and the `--sort` mapping
+  table now cites each sort arm's own line in `initial_filter_state` instead of
+  the block it used to live in.
+- **Forty-six more documentation citations that named the wrong line were
+  corrected.** `architecture/cli.md` pointed its whole `Commands`-enum table at
+  a stale offset — every row after `register` named a neighbouring variant —
+  and `architecture/server.md` pointed the snippet-batch ceiling at a comment
+  instead of `DEFAULT_MAX_SYNC_SNIPPETS`, the rate-limit default at a comment
+  instead of `DEFAULT_RATE_LIMIT_PER_MINUTE`, the page limit at
+  `DEFAULT_MAX_TAG_LENGTH` instead of `MAX_REQUEST_LIMIT`, and the four
+  sequence-answer rules at the telemetry and upsert code instead of the cursor
+  and watermark logic that implements them. `architecture/tui.md` pointed the
+  printable-key row and the visual-range rule at unrelated code, and four more
+  documents pointed at the wrong declaration. Both mechanical and semantic
+  citation checks report no blocking finding.
+- **The citations that remain in `docs/` are the contract pointers, and they
+  are now counted.** The ten narrative documents a user reads — the README, the
+  user guide, the command overview, the MCP and Pet pages, the threat model,
+  the compatibility page, the supply-chain policy, the document index, and the
+  persistence inventory — carry no source-line citations at all. The eight
+  contract documents under `docs/` carry 89 of them, each advertised in the
+  index's **Enforced by** column: the identity contract (38), the library
+  scope (22), the exit codes (7), the JSON schemas (7), the public API (6),
+  the exit-code and stream policy (4), the logical layers (3), and the
+  command contracts (2).
+- **The archived snapshots under `docs/archive/` no longer carry planning
+  markers.** The frozen security audit was titled after the work phase that
+  produced it, cited the plan numbers for the updater transport change, and
+  tagged two remediations with a phase number; the canonical-operations
+  inventory recorded the workstream that generated it. The phase and plan
+  numbers are gone and the decisions they pointed at are stated in prose, the
+  way the live documents state them. The audits, remediations, and stale-path
+  warnings themselves are unchanged.
+
 ## [1.5.0] - 2026-12-10
 
 ### Added

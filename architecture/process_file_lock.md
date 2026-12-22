@@ -30,18 +30,18 @@ the owned-record side.
 | `wait_acquire` | fn | `src/process_file_lock.rs:251` | Polling acquire with a deadline |
 | `read_owner` | fn | `src/process_file_lock.rs:276` | Best-effort diagnostic read of the on-disk record |
 | `inner_acquire` | fn (private) | `src/process_file_lock.rs:284` | The real acquire sequence |
-| `is_lock_busy_error` | fn (unix) | `src/process_file_lock.rs:406` | Classifies `EWOULDBLOCK` / `EAGAIN` / `EACCES` as contention |
-| `publish_identity` | fn (private) | `src/process_file_lock.rs:410` | Truncate + write + `sync_all` the identity record |
-| `current_start_token` | fn (private) | `src/process_file_lock.rs:431` | Platform start-time token for the *current* process |
-| `parse_linux_proc_start_token` | fn (linux) | `src/process_file_lock.rs:500` | Extracts `/proc/<pid>/stat` field 22 |
+| `is_lock_busy_error` | fn (unix) | `src/process_file_lock.rs:405` | Classifies `EWOULDBLOCK` / `EAGAIN` / `EACCES` as contention |
+| `publish_identity` | fn (private) | `src/process_file_lock.rs:409` | Truncate + write + `sync_all` the identity record |
+| `current_start_token` | fn (private) | `src/process_file_lock.rs:430` | Platform start-time token for the *current* process |
+| `parse_linux_proc_start_token` | fn (linux) | `src/process_file_lock.rs:499` | Extracts `/proc/<pid>/stat` field 22 |
 
 ---
 
 ## Identity Metadata
 
 `LockIdentity` is published **after** the kernel lock is acquired
-(`src/process_file_lock.rs:353-360`) and is written into the lock file as
-pretty TOML (`src/process_file_lock.rs:413`).
+(`src/process_file_lock.rs:352-359`) and is written into the lock file as
+pretty TOML (`src/process_file_lock.rs:412`).
 
 ```rust
 pub struct LockIdentity {
@@ -56,21 +56,21 @@ pub struct LockIdentity {
 
 | Field | Meaning | Source |
 |-------|---------|--------|
-| `schema_version` | On-disk format version (`LOCK_IDENTITY_SCHEMA_VERSION`) | `src/process_file_lock.rs:354` |
-| `purpose` | Free-form diagnostic label (e.g. `"auto-sync-execution"`) | `src/process_file_lock.rs:355` |
-| `pid` | Owner process ID (`std::process::id()`) | `src/process_file_lock.rs:356` |
-| `start_token` | Platform start-time token; `None` where the platform cannot supply one | `src/process_file_lock.rs:357` |
-| `nonce` | UUID v4 random nonce — distinguishes two acquisitions by the same PID | `src/process_file_lock.rs:358` |
-| `acquired_at_unix_ms` | Wall-clock milliseconds at acquisition | `src/process_file_lock.rs:359` |
+| `schema_version` | On-disk format version (`LOCK_IDENTITY_SCHEMA_VERSION`) | `src/process_file_lock.rs:353` |
+| `purpose` | Free-form diagnostic label (e.g. `"auto-sync-execution"`) | `src/process_file_lock.rs:354` |
+| `pid` | Owner process ID (`std::process::id()`) | `src/process_file_lock.rs:355` |
+| `start_token` | Platform start-time token; `None` where the platform cannot supply one | `src/process_file_lock.rs:356` |
+| `nonce` | UUID v4 random nonce — distinguishes two acquisitions by the same PID | `src/process_file_lock.rs:357` |
+| `acquired_at_unix_ms` | Wall-clock milliseconds at acquisition | `src/process_file_lock.rs:358` |
 
-The nonce is `uuid::Uuid::new_v4().to_string()` (`src/process_file_lock.rs:420-422`).
+The nonce is `uuid::Uuid::new_v4().to_string()` (`src/process_file_lock.rs:419-421`).
 
 **The record is diagnostic only.** It may be used in error messages, status
 output, and signaling decisions, but it must never authorize lock stealing. A
 contender that observes a busy kernel lock with malformed, empty, or legacy
 metadata must treat it as a live owner
 (`src/process_file_lock.rs:17-24`). A test asserts the record never carries
-credential-ish values (`src/process_file_lock.rs:645-670`).
+credential-ish values (`src/process_file_lock.rs:644-669`).
 
 ---
 
@@ -94,18 +94,18 @@ All of the work happens in `inner_acquire` (`src/process_file_lock.rs:284`):
 
    `truncate(false)` matters: the open itself does not clear a previous
    owner's bytes. Truncation happens later, inside `publish_identity`
-   (`src/process_file_lock.rs:411`). The descriptor stays open for the whole
+   (`src/process_file_lock.rs:410`). The descriptor stays open for the whole
    lifetime of the guard.
 3. **Take the kernel lock** — nonblocking in both platforms (see
    [Unix](#unix-flock) and [Windows](#windows-lockfileex)).
-4. **Build the identity record** (`src/process_file_lock.rs:353-360`).
+4. **Build the identity record** (`src/process_file_lock.rs:352-359`).
 5. **Tighten permissions** — on Unix the lock file is set to `0o600`
-   (`src/process_file_lock.rs:363-385`). Failures are logged as warnings, not
+   (`src/process_file_lock.rs:362-384`). Failures are logged as warnings, not
    errors: the lock itself is already held and must not be abandoned over a
    permission problem.
 6. **Publish the identity** — `set_len(0)`, `seek(0)`, TOML write, `sync_all`
-   (`src/process_file_lock.rs:410-418`).
-7. **Return the guard** (`src/process_file_lock.rs:398-402`).
+   (`src/process_file_lock.rs:409-417`).
+7. **Return the guard** (`src/process_file_lock.rs:397-401`).
 
 ### Unix: `flock`
 
@@ -120,11 +120,11 @@ if rc != 0 {
     return Err(ProcessFileLockError::Io(err));
 }
 ```
-— `src/process_file_lock.rs:299-311`
+— `src/process_file_lock.rs:298-310`
 
 `is_lock_busy_error` treats `EWOULDBLOCK`, `EAGAIN`, and `EACCES` as
 contention; anything else (including `EINTR`) is a hard I/O error
-(`src/process_file_lock.rs:405-408`, test at `src/process_file_lock.rs:530-537`).
+(`src/process_file_lock.rs:404-407`, test at `src/process_file_lock.rs:529-536`).
 
 ### Windows: `LockFileEx`
 
@@ -140,7 +140,7 @@ let ok = unsafe {
     )
 };
 ```
-— `src/process_file_lock.rs:324-333`
+— `src/process_file_lock.rs:323-332`
 
 The locked range is a **single byte at offset `u32::MAX`**
 (`src/process_file_lock.rs:229-236`). That offset is far beyond any real file
@@ -149,7 +149,7 @@ file's actual bytes — only another attempt to lock the same range returns
 `ERROR_LOCK_VIOLATION`. Failure with raw OS error `33`
 (`ERROR_LOCK_VIOLATION`) or `32` (`ERROR_SHARING_VIOLATION`) maps to
 `Busy { owner }`; everything else maps to `Io`
-(`src/process_file_lock.rs:334-343`).
+(`src/process_file_lock.rs:333-342`).
 
 > **Windows MSVC link note.** `.cargo/config.toml:3-7` sets
 > `-C link-arg=/STACK:8388608` for both `x86_64-pc-windows-msvc` and
@@ -161,12 +161,12 @@ file's actual bytes — only another attempt to lock the same range returns
 ### Unsupported platforms
 
 Neither `unix` nor `windows` → `ProcessFileLockError::UnsupportedPlatform`
-(`src/process_file_lock.rs:346-350`). Exclusion is never silently weakened.
+(`src/process_file_lock.rs:345-349`). Exclusion is never silently weakened.
 
 ### Metadata publication failure
 
 If `publish_identity` fails *after* the kernel lock was taken, the lock is
-released and an error is returned (`src/process_file_lock.rs:390-396`). No
+released and an error is returned (`src/process_file_lock.rs:389-395`). No
 caller may believe it owns a lock whose on-disk metadata is partial or absent.
 
 ---
@@ -190,7 +190,7 @@ impl Drop for ProcessFileLock {
 
 | Platform | Release call | Source |
 |----------|--------------|--------|
-| Unix | `libc::flock(fd, libc::LOCK_UN)` | `src/process_file_lock.rs:202-210` |
+| Unix | `libc::flock(fd, libc::LOCK_UN)` | `src/process_file_lock.rs:207-215` |
 | Windows | `UnlockFileEx(handle, 0, LOCKED_BYTE_COUNT, 0, &mut overlapped)` on the **same byte range** | `src/process_file_lock.rs:212-227` |
 
 **`Drop` releases the kernel lock and closes the descriptor. It does not
@@ -204,15 +204,15 @@ whatever metadata the last owner wrote.
 - **Stale metadata is expected.** A crashed owner leaves behind a file whose
   `pid` / `nonce` / `start_token` / `acquired_at_unix_ms` describe a process
   that no longer exists. The next acquirer truncates and overwrites it
-  (`src/process_file_lock.rs:411`); no investigation is required.
+  (`src/process_file_lock.rs:410`); no investigation is required.
 - **Acquire-after-crash is immediate.** The kernel released the lock when the
   dead process's descriptor was closed, so a new acquirer succeeds on the
   first try — there is no stale-PID classification step in this family
   (`src/process_file_lock.rs:11-15`).
 - **The file never accumulates.** A test asserts that 100 acquire/drop cycles
-  leave exactly one directory entry (`src/process_file_lock.rs:577-595`); the
+  leave exactly one directory entry (`src/process_file_lock.rs:576-594`); the
   canonical file persists after release
-  (`src/process_file_lock.rs:564-575`).
+  (`src/process_file_lock.rs:563-574`).
 - **`read_owner()` on a free lock returns the previous owner's record.**
   It must never be used to decide that a lock is free — use `try_acquire`.
 
@@ -222,13 +222,13 @@ whatever metadata the last owner wrote.
 
 | Aspect | `try_acquire` | `wait_acquire` |
 |--------|---------------|----------------|
-| Signature | `try_acquire(path, purpose)` (`:241`) | `wait_acquire(path, purpose, timeout)` (`:251`) |
+| Signature | `try_acquire(path, purpose)` (`src/process_file_lock.rs:241`) | `wait_acquire(path, purpose, timeout)` (`src/process_file_lock.rs:251`) |
 | Blocking | none | polls the kernel lock every **100 ms** (`:257`) |
 | Deadline | n/a | `timeout` measured from entry (`:256`) |
 | Contention result | `Busy { owner }` immediately | retries; `Timeout { owner }` at the deadline (`:262-264`) |
 | Other errors | `Io` / `UnsupportedPlatform` returned at once | same, returned at once (`:268`) |
 | Final sleep | — | `poll_interval.min(remaining)` so the loop cannot overshoot the deadline (`:266`) |
-| Acquires the lock itself | calls `inner_acquire` (`:242`) | calls `inner_acquire` in a loop (`:259`) |
+| Acquires the lock itself | calls `inner_acquire` (`:284`) | calls `inner_acquire` in a loop (`:284`) |
 
 The 100 ms poll interval is hard-coded and not configurable; the only knob is
 the timeout.
@@ -249,10 +249,10 @@ pub enum ProcessFileLockError {
 
 | Variant | Payload | Raised when |
 |---------|---------|-------------|
-| `Busy` | best-effort parsed owner metadata | the kernel lock is held by another process (`src/process_file_lock.rs:307`, `:340`) |
-| `Timeout` | best-effort parsed owner metadata | `wait_acquire` reached its deadline while the lock was held (`src/process_file_lock.rs:263`) |
-| `Io` | the underlying `std::io::Error` | open / write / sync failure, or a non-contention errno (`src/process_file_lock.rs:309`, `:342`, `:395`) |
-| `UnsupportedPlatform` | — | the platform is neither Unix nor Windows (`src/process_file_lock.rs:349`) |
+| `Busy` | best-effort parsed owner metadata | the kernel lock is held by another process (`src/process_file_lock.rs:306`, `:339`) |
+| `Timeout` | best-effort parsed owner metadata | `wait_acquire` reached its deadline while the lock was held (`src/process_file_lock.rs:251`) |
+| `Io` | the underlying `std::io::Error` | open / write / sync failure, or a non-contention errno (`src/process_file_lock.rs:308`, `:341`, `:394`) |
+| `UnsupportedPlatform` | — | the platform is neither Unix nor Windows (`src/process_file_lock.rs:348`) |
 
 `Display` is implemented at `src/process_file_lock.rs:99-125` and includes
 `pid`, `purpose`, and `nonce` when the owner metadata parses
@@ -266,16 +266,16 @@ lock may still be held (`src/process_file_lock.rs:273-282`).
 
 ## Process Identity and Start Tokens
 
-`current_start_token()` (`src/process_file_lock.rs:431`) returns the start-time
+`current_start_token()` (`src/process_file_lock.rs:430`) returns the start-time
 token of the **current** process. It is captured once, at acquisition time
-(`src/process_file_lock.rs:357`).
+(`src/process_file_lock.rs:356`).
 
 | Platform | Mechanism | Source |
 |----------|-----------|--------|
-| Linux | `/proc/<pid>/stat` field 22 (`starttime`, clock ticks since boot) | `src/process_file_lock.rs:432-438` |
-| macOS | `proc_pidinfo(PROC_PIDTBSDINFO)` → `pbi_start_tvsec.pbi_start_tvusec` | `src/process_file_lock.rs:439-460` |
-| Windows | `GetProcessTimes` → process creation `FILETIME` as a decimal string | `src/process_file_lock.rs:461-491` |
-| Other | `None` | `src/process_file_lock.rs:492-496` |
+| Linux | `/proc/<pid>/stat` field 22 (`starttime`, clock ticks since boot) | `src/process_file_lock.rs:431-437` |
+| macOS | `proc_pidinfo(PROC_PIDTBSDINFO)` → `pbi_start_tvsec.pbi_start_tvusec` | `src/process_file_lock.rs:438-459` |
+| Windows | `GetProcessTimes` → process creation `FILETIME` as a decimal string | `src/process_file_lock.rs:460-490` |
+| Other | `None` | `src/process_file_lock.rs:491-495` |
 
 ### Linux field 22
 
@@ -286,12 +286,12 @@ fn parse_linux_proc_start_token(stat: &str) -> Option<String> {
     fields.get(19).map(|value| (*value).to_owned())
 }
 ```
-— `src/process_file_lock.rs:499-504`
+— `src/process_file_lock.rs:498-503`
 
 Field 2 of `/proc/<pid>/stat` is `comm`, which may itself contain spaces and
 parentheses, so the parser anchors on the **last** `)` and then splits the
 remainder on whitespace. Starting from field 3, index 19 is field 22
-(1-indexed). The unit test at `src/process_file_lock.rs:511-518` asserts the
+(1-indexed). The unit test at `src/process_file_lock.rs:510-517` asserts the
 parser reads `START22` and *not* `FIELD21`.
 
 > **Duplicated parser.** The same field-22 parser exists independently at
@@ -311,7 +311,7 @@ errnos mean the process is **live** (`src/utils/process.rs:28-30`).
 
 The kernel-backed family does **not** use liveness to authorize stealing.
 `is_stale()` on the execution-lock wrapper
-(`src/auto_sync/execution_lock.rs:171-173`, `:287-289`) consults liveness for
+(`src/auto_sync/execution_lock.rs:171-173`, `:285-287`) consults liveness for
 display and status output only.
 
 ---
@@ -322,9 +322,9 @@ display and status output only.
 
 | Consumer | Lock file | Purpose label | Acquire API | Source |
 |----------|-----------|---------------|-------------|--------|
-| Auto-sync execution lock | `<state_dir>/auto-sync-execution.lock` | `auto-sync-execution` | `try_acquire` / `wait_acquire` | `src/auto_sync/execution_lock.rs:22-23`, `:143`, `:152` |
-| Auto-sync worker lock | `<state_dir>/auto-sync-worker.lock` | `auto-sync-worker` | `try_acquire_worker` / `wait_acquire_worker` | `src/auto_sync/execution_lock.rs:195-196`, `:277`, `:291` |
-| Auto-sync pending-marker lock | `<state_dir>/auto-sync-pending.lock` | `auto-sync-pending` | `acquire_pending_txn` → `wait_acquire` | `src/auto_sync/pending_lock.rs:17-18`, `:91-98` |
+| Auto-sync execution lock | `<state_dir>/auto-sync-execution.lock` | `auto-sync-execution` | `try_acquire` / `wait_acquire` | `src/auto_sync/execution_lock.rs:143`, `:152-159` |
+| Auto-sync worker lock | `<state_dir>/auto-sync-worker.lock` | `auto-sync-worker` | `try_acquire_worker` / `wait_acquire_worker` | `src/auto_sync/execution_lock.rs:275`, `:289-296` |
+| Auto-sync pending-marker lock | `<state_dir>/auto-sync-pending.lock` | `auto-sync-pending` | `acquire_pending_txn` → `wait_acquire` | `src/auto_sync/pending_lock.rs:115-116`, `:115-122` |
 
 `src/auto_sync/lock.rs:3-8` re-exports the worker-lock functions under the old
 names (`try_acquire`, `wait_acquire`, `inspect`, `is_stale`, `lock_path`) for
@@ -335,15 +335,15 @@ backward compatibility.
 | Site | Mode | Timeout | On contention | Source |
 |------|------|---------|---------------|--------|
 | Detached auto-sync worker | `try_acquire` | — | `AlreadyHeld` → `WorkerOutcome::NothingToDo`; other errors → `WorkerOutcome::Failed` | `src/auto_sync/worker.rs:64-71` |
-| Status deferral release | `try_acquire` | — | logged at debug and skipped | `src/auto_sync/status.rs:339-346` |
-| `run_explicit_sync` (TUI `--sync`) | `wait_acquire` | 30 s | propagated | `src/commands/mod.rs:346-349` |
+| Status deferral release | `try_acquire` | — | logged at debug and skipped | `src/auto_sync/status.rs:337-344` |
+| `run_explicit_sync` (TUI `--sync`) | `wait_acquire` | 30 s | propagated | `src/commands/mod.rs:433-436` |
 | Manual `snp sync` | `wait_acquire` | 30 s | `Timeout` → "sync already in progress", reports the owner PID | `src/commands/sync_cmd.rs:190-201` |
-| Manual sync (second path) | `wait_acquire` | 30 s | same mapping | `src/commands/sync_cmd.rs:528-537` |
+| Manual sync (second path) | `wait_acquire` | 30 s | same mapping | `src/commands/sync_cmd.rs:545-565` |
 | Pending-marker read-modify-write | `acquire_pending_txn` → `wait_acquire` | 10 s (`PENDING_TXN_LOCK_TIMEOUT`) | `PendingTxnLockError::Busy` | `src/auto_sync/pending.rs:17`, `:77`, `:132`, `:241`, `:262`, `:284` |
 
 The execution lock is the **same lock** for the detached worker and for manual
 sync — the worker is spawned with `--state-dir <derived state dir>`
-(`src/auto_sync/execution_lock.rs:614-619`), so a manual `snp sync` waits
+(`src/auto_sync/execution_lock.rs:612-617`), so a manual `snp sync` waits
 behind a running worker and vice versa.
 
 ### Server singleton (`snip-sync` crate)
@@ -352,7 +352,7 @@ The `snip-sync` server is a separate crate and cannot call into the binary
 crate's module, so it carries a **mirrored implementation** of the same
 protocol in `snip-sync/src/server_lock.rs`:
 
-- `ServerLockIdentity` (`snip-sync/src/server_lock.rs:34-47`) — same fields
+- `ServerLockIdentity` (`snip-sync/src/server_lock.rs:34-46`) — same fields
   minus `purpose`.
 - `ServerLock::try_acquire` (`snip-sync/src/server_lock.rs:225`) — same
   `read(true).write(true).create(true).truncate(false)` open, same `flock` /
@@ -394,10 +394,10 @@ conflated.
 | Authority | `create_new(true)` plus an ownership record written into the file |
 | Implementation | `src/record_lock.rs` — the **single** owned-record lock protocol |
 | Lock files | `<state_dir>/transaction.lock`, `<state_dir>/local-data.lock` |
-| Record | `pid`, `nonce`, `start_token`, `created_at_unix_ms`, `schema_version` (plus `operation` in the transaction record, `src/transaction.rs:863`) |
-| On `Drop` | unlink, but only after ownership verification via `remove_owned_lock_file` (`src/record_lock.rs:420`) |
-| Stale reclaim | rename to a quarantine file, ownership-verified against the observed record (`src/record_lock.rs:692`) |
-| Users | transaction lock (`src/transaction.rs:962`), local-data lock (`src/local_data.rs:131`) |
+| Record | `pid`, `nonce`, `start_token`, `created_at_unix_ms`, `schema_version` (plus `operation` in the transaction record, `src/transaction.rs:850-866`) |
+| On `Drop` | unlink, but only after ownership verification via `remove_owned_lock_file` (`src/record_lock.rs:435-450`) |
+| Stale reclaim | rename to a quarantine file, ownership-verified against the observed record (`src/record_lock.rs:684-701`) |
+| Users | transaction lock (`src/transaction.rs:949`), local-data lock (`src/local_data.rs:131`) |
 
 The two families coexist in one directory tree but never contend with each
 other: they lock different files.
@@ -405,14 +405,14 @@ other: they lock different files.
 #### The shared protocol
 
 `src/record_lock.rs` owns the protocol body **once**
-(`acquire_owned_lock`, `src/record_lock.rs:455`):
+(`acquire_owned_lock`, `src/record_lock.rs:461`):
 
 1. create the lock file with `create_new(true)`;
 2. write the pre-serialized record to the open handle, then `sync_all` it — a
    sync failure is a **warning**, not an error;
 3. if the write fails, **remove the file this call created** — a 0-byte
    leftover would make every later acquirer spin through the empty ladder
-   (`write_record`, `src/record_lock.rs:650`);
+   (`write_record`, `src/record_lock.rs:655`);
 4. read and classify an existing record: empty → bounded retry ladder, then
    quarantine; malformed or partially written → bounded retry ladder, then
    quarantine; dead owner → reclaim; live owner → the caller's wait policy;
@@ -429,14 +429,14 @@ byte-identically (cross-version parse tests in `src/transaction.rs` and
 `src/local_data.rs`).
 
 `is_transient_lock_contention` is defined **once**
-(`src/record_lock.rs:770`): on Windows a just-deleted file can briefly
+(`src/record_lock.rs:768`): on Windows a just-deleted file can briefly
 surface `PermissionDenied` while in a pending-delete state, so it retries
 like `AlreadyExists`; on Unix a `PermissionDenied` is a stable
 misconfiguration and must fail fast instead of spinning.
 
 #### The wait policy is a parameter
 
-`OwnedLockWaitPolicy` (`src/record_lock.rs:234`) is a **required** parameter
+`OwnedLockWaitPolicy` (`src/record_lock.rs:237`) is a **required** parameter
 of the acquisition: a caller cannot inherit the other caller's contract by
 omission. It encodes the three places where the two locks historically
 differed — all of them about *when the wait ends*:
@@ -474,17 +474,17 @@ away a lock that another writer reclaimed and re-acquired in the interim.
 ### Related owned-record lock behavior (for contrast)
 
 - The transaction lock is taken by the recovery path
-  (`src/transaction.rs:664`), by `snp repair`'s finalize step
-  (`src/transaction.rs:771`), by `snp restore`
-  (`src/commands/restore_cmd.rs:1224`), and — indirectly — by the mutation
+  (`src/transaction.rs:657`), by `snp repair`'s finalize step
+  (`src/transaction.rs:759`), by `snp restore`
+  (`src/commands/restore_cmd.rs:1172-1173`), and — indirectly — by the mutation
   gate, which may acquire it through `recover_transaction_by_id`.
 - The lock hierarchy is `LocalDataLock → TransactionLock → writes`
-  (`src/commands/restore_cmd.rs:1223-1224`).
+  (`src/commands/restore_cmd.rs:1172-1173`).
 - `save_library` derives both its mutation-gate path and its local-data-lock
   path from the **config directory**, not from the target library path
-  (`src/library/persistence.rs:274`).
+  (`src/library/persistence.rs:273`).
 - A failed record write never leaves a 0-byte lock file behind
-  (`src/record_lock.rs:650`).
+  (`src/record_lock.rs:651-654`).
 
 ---
 
@@ -514,15 +514,15 @@ away a lock that another writer reclaimed and re-acquired in the interim.
    `LOCK_UN` / `UnlockFileEx` plus descriptor close
    (`src/process_file_lock.rs:190-200`).
 3. **Stale metadata is overwritten, not investigated.** The next acquirer
-   truncates and rewrites the record (`src/process_file_lock.rs:411`).
+   truncates and rewrites the record (`src/process_file_lock.rs:410`).
 4. **Identity metadata never authorizes stealing.** A busy kernel lock with
    unparseable metadata is still a busy lock
    (`src/process_file_lock.rs:17-24`).
 5. **Publication failure releases the lock.** A caller never believes it owns
    a lock whose metadata failed to publish
-   (`src/process_file_lock.rs:390-396`).
+   (`src/process_file_lock.rs:389-395`).
 6. **Unsupported platforms fail loudly** rather than weakening exclusion
-   (`src/process_file_lock.rs:346-350`).
+   (`src/process_file_lock.rs:345-349`).
 7. **Only `ESRCH` proves a process is absent**; `EPERM` and unknown errnos
    mean live (`src/utils/process.rs:28-30`).
 8. **The Windows locked range is a single byte at `u32::MAX`**, far beyond

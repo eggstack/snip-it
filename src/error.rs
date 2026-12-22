@@ -280,7 +280,6 @@ impl From<io::Error> for SnipError {
     }
 }
 
-// Convenient error constructors
 impl SnipError {
     /// Create an I/O error with operation context and optional file path.
     pub fn io_error(operation: &str, path: impl Into<PathBuf>, source: io::Error) -> Self {

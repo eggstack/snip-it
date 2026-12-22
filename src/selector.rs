@@ -78,7 +78,7 @@ impl LibraryScope {
 
 /// Which snippet fields participate in fuzzy search.
 ///
-/// Canonical field contract (Plan 011):
+/// Canonical field contract:
 /// - `description` and `command` are always searched;
 /// - `tags` are searched when `include_tags` is set (default fuzzy paths
 ///   enable this; tags are organizational metadata, never credentials);
@@ -405,7 +405,6 @@ impl SnippetSelector {
 
         let active: Vec<&Snippet> = snippets.snippets.iter().filter(|s| !s.deleted).collect();
 
-        // 1. ID lookup (exact)
         if let Some(ref id) = self.id {
             let matches: Vec<&Snippet> = active
                 .iter()
@@ -436,7 +435,6 @@ impl SnippetSelector {
             };
         }
 
-        // 2. Exact description (case-insensitive, ASCII-folded)
         if let Some(ref desc) = self.description_exact {
             let matches: Vec<&Snippet> = active
                 .iter()
@@ -446,7 +444,6 @@ impl SnippetSelector {
             return self.resolve_matches(matches, lib_path, lib_name, lib_id);
         }
 
-        // 3. Exact command (case-insensitive, ASCII-folded)
         if let Some(ref cmd) = self.command_exact {
             let matches: Vec<&Snippet> = active
                 .iter()
@@ -456,7 +453,6 @@ impl SnippetSelector {
             return self.resolve_matches(matches, lib_path, lib_name, lib_id);
         }
 
-        // 4. Query (fuzzy match over canonical searchable text)
         if let Some(ref query) = self.query {
             let (active_indices, fuzzy_scores) =
                 score_fuzzy_matches(&snippets.snippets, query, SearchFields::fuzzy_default());
@@ -1112,7 +1108,7 @@ mod tests {
         }
     }
 
-    // ── Plan 011: canonical scope / searchable-text / aggregate ────
+    // ── canonical scope / searchable-text / aggregate ────
 
     #[test]
     fn test_library_scope_from_filter_arg() {

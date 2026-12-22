@@ -19,7 +19,7 @@ the crate-version-to-tag contract beyond what the code pins, the server's HTTP
 leaf (see [server.md](server.md)), or the update server's gRPC surface.
 
 **Sources**: `src/update.rs` (1769 lines), `snip-sync/src/update.rs` (778),
-`src/main.rs:96-109` (CLI flags), `src/main.rs:478-492` (dispatch),
+`src/main.rs:96-109` (CLI flags), `src/main.rs:504-518` (dispatch),
 `tests/architecture.rs:173,313,333` (source-level transport pins).
 
 ## Module Map
@@ -29,7 +29,7 @@ leaf (see [server.md](server.md)), or the update server's gRPC surface.
 | `src/update.rs` | Client updater: version check, asset download, checksum + identity verification, executable replacement |
 | `snip-sync/src/update.rs` | Server updater: same strategy over external `curl`, with lifecycle-aware stop/restart |
 | `src/main.rs:96-109` | `snp update --dry-run/--locked` and the hidden `__self-replace` subcommand |
-| `snip-sync/src/cli.rs:50-68` | `snip-sync update --dry-run/--locked` and the hidden `SelfReplace` subcommand |
+| `snip-sync/src/cli.rs:57-74` | `snip-sync update --dry-run/--locked` and the hidden `SelfReplace` subcommand |
 | `tests/architecture.rs:173,313,333` | Pins that lock the two-transport split at source level |
 
 ## The Two-Transport Split
@@ -48,10 +48,10 @@ leaf (see [server.md](server.md)), or the update server's gRPC surface.
 The server's own module header records the measurement
 (`snip-sync/src/update.rs:7-13`):
 
-> Plan 017's controlled same-toolchain lean `eggfetch-core 0.2.0` trial grew
-> this deliberately small server binary from 3,833,152 to 5,145,224 bytes
-> (**+34.23%**), past the plan's 10% material-growth gate. The server remains
-> on curl; do not consolidate this adapter without re-running the measurement
+> A controlled same-toolchain lean `eggfetch-core 0.2.0` trial grew this
+> deliberately small server binary from 3,833,152 to 5,145,224 bytes
+> (**+34.23%**), past the 10% material-growth gate. The server remains on
+> curl; do not consolidate this adapter without re-running the measurement
 > and preserving equivalent updater behavior.
 
 `snip-sync` is deliberately a small binary, so linking the HTTP/TLS stack into
@@ -83,8 +83,8 @@ Update {
 ```
 
 Dispatched through the global runtime: `RUNTIME.block_on(update::run(dry_run, locked))`
-(`src/main.rs:478-484`). `snp update` is classified
-`SuppressConfiguration` + `Logging` (`src/main.rs:1019-1029`).
+(`src/main.rs:504-510`). `snp update` is classified
+`SuppressConfiguration` + `Logging` (`src/main.rs:1061-1071`).
 
 - **`--dry-run`** stops before any download or write: `run()` prints the plan
   and returns `Ok(())` (`src/update.rs:93-96`), via `print_dry_run()`
@@ -285,14 +285,14 @@ the CLI `--locked` flag.
 
 | Test | Pin |
 |------|-----|
-| `snp_updater_does_not_shell_out_to_curl` (`:173`) | `src/update.rs` contains no `"curl"` / `curl_protocol` in non-comment lines (the server file is explicitly excluded from the scan) |
-| `snp_updater_pins_lean_eggfetch_profile` (`:313`) | `Cargo.toml` contains `eggfetch-core = { version = "=0.4.0"` plus `"standard-http1"` and `"redirects"` |
-| `snp_updater_delegates_redirects_and_total_timeout` (`:333`) | `src/update.rs` contains `RedirectPolicy::strict` and contains no `tokio::time::timeout`, `fn safe_get`, `fn is_redirect_status`, `fn redirect_location`, `fn redirect_target`, `follow_redirects(false)` |
+| `snp_updater_does_not_shell_out_to_curl` (`tests/architecture.rs:173`) | `src/update.rs` contains no `"curl"` / `curl_protocol` in non-comment lines (the server file is explicitly excluded from the scan) |
+| `snp_updater_pins_lean_eggfetch_profile` (`tests/architecture.rs:313`) | `Cargo.toml` contains `eggfetch-core = { version = "=0.4.0"` plus `"standard-http1"` and `"redirects"` |
+| `snp_updater_delegates_redirects_and_total_timeout` (`:tests/architecture.rs:333`) | `src/update.rs` contains `RedirectPolicy::strict` and contains no `tokio::time::timeout`, `fn safe_get`, `fn is_redirect_status`, `fn redirect_location`, `fn redirect_target`, `follow_redirects(false)` |
 
 > **History.** The dependabot bump `bd8e988` moved the pin from `=0.2.0`
 > to `=0.2.2` and the literal assertion was synchronized at that time.
 > Subsequent refreshes advanced the pin to `=0.4.0` (current in
-> `Cargo.toml:164`); the guard now asserts it at `tests/architecture.rs:319-320`.
+> `Cargo.toml:166-171`); the guard now asserts it at `tests/architecture.rs:319-320`.
 > **Any future bump must update the test string in the same change** or the
 > architecture suite will fail.
 
@@ -311,12 +311,12 @@ no second HTTP client, no Tokio test runtime, no external network.
 - The fixture routes on the request path, counts every hit (so a test can
   prove a target was **never** contacted), and can slow-drip a body in chunks
   to prove the overall deadline fires while body progress is underway
-  (`Fixture`, `src/update.rs:1117-1189`).
+  (`Fixture`, `src/update.rs:1117-1123`).
 - Production-policy cases pass `allow_http = false` explicitly, so the
   HTTPS-only rule is proven against live fixtures without TLS test
   certificates (`initial_scheme_gate_still_owns_production_https_only`,
   `src/update.rs:1669-1676`).
-- `redirect_policy_is_strict` (`src/update.rs:1648-1666`) asserts the
+- `redirect_policy_is_strict` (`src/update.rs:1662-1679`) asserts the
   updater *selects* the strict policy (`follow`, `max_redirects ==
   MAX_REDIRECTS`, `downgrade == RedirectDowngradePolicy::Deny`) rather than
   re-testing eggfetch's own redirect engine. The `eggfetch-core 0.4.0` release
@@ -335,7 +335,7 @@ no second HTTP client, no Tokio test runtime, no external network.
 - `src/update.rs` — client updater: transport, install-method detection, download, verification, replacement
 - `src/update.rs:1035` — `test-support` transport tests with the std-only loopback fixture
 - `snip-sync/src/update.rs` — server updater: `curl` adapter, lifecycle-aware stop/restart, size-gate rationale
-- `snip-sync/src/cli.rs:50-68` — server `update` flags and the hidden `SelfReplace` subcommand
+- `snip-sync/src/cli.rs:57-74` — server `update` flags and the hidden `SelfReplace` subcommand
 - `src/main.rs:96-109` — client `update` flags and the hidden `__self-replace` subcommand
 - `Cargo.toml:164-169` — the lean `eggfetch-core` feature set
 - `tests/architecture.rs:173,313,333` — the source-level pins on the split
@@ -362,7 +362,7 @@ no second HTTP client, no Tokio test runtime, no external network.
   always passes `--locked` to `cargo install` anyway
   (`src/update.rs:641-650`, `snip-sync/src/update.rs:419-424`), so the effective
   behavior is "always locked".
-- **`eggfetch-core` is pinned with `=`, not `^`.** `Cargo.toml:164` uses an
+- **`eggfetch-core` is pinned with `=`, not `^`.** `Cargo.toml:166-171` uses an
   exact version. The manifest currently says `=0.4.0`, and the architecture
   test asserts the same pin (see [Architecture Pins](#architecture-pins)).
 - **The `curl` adapter has no explicit redirect-depth bound.** It relies on

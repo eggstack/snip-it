@@ -273,7 +273,6 @@ pub fn setup_panic_handler() {
 
         log_panic_info(panic_info);
 
-        // Flush file logs before the process exits.
         shutdown_logging();
 
         let (location, message) = extract_panic_info(panic_info);

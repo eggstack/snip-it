@@ -84,7 +84,7 @@ pub struct AutoSyncPolicy {
 ```
 
 Resolved once per invocation via `AutoSyncPolicy::resolve(&settings)`
-(`src/auto_sync/policy.rs:39-53`). `should_trigger()` returns `enabled`
+(`src/auto_sync/policy.rs:50-52`). `should_trigger()` returns `enabled`
 (`:50-52`). Defaults: disabled, 2 s debounce, `Warn`, 30 s timeout, 300 s
 max-lifetime (`src/auto_sync/policy.rs:55-66`). Clamps: debounce 0–300 s
 (`MAX_DEBOUNCE_SECS`, `src/auto_sync/policy.rs:6`), max-delay 0–600 s, timeout
@@ -108,14 +108,14 @@ pub enum MutationOrigin { User, Import, SyncMerge, Recovery }
 ```
 
 `is_syncable_mutation()` excludes only `AccountConfig`
-(`src/auto_sync/policy.rs:84-87`); `MutationOrigin::should_suppress()` matches
+(`src/auto_sync/policy.rs:99-101`); `MutationOrigin::should_suppress()` matches
 only `SyncMerge` (`:98-102`).
 
 **Produced variants.** Only five `MutationKind` values have a production call
-site: `SnippetCreate` (`new_cmd.rs:650`), `SnippetUpdate` (`edit_cmd.rs:107`
-and `:130`), `SnippetDelete` (`commands/mod.rs:444`), `Import`
-(`import_cmd.rs:473`, `restore_cmd.rs:1657`, `transaction.rs:919`), and
-`LibraryChange` (`library_cmd.rs:29`, `:64`). `SnippetRun`, `PremadeInstall`,
+site: `SnippetCreate` (`new_cmd.rs:659`), `SnippetUpdate` (`edit_cmd.rs:107`
+and `:130`), `SnippetDelete` (`commands/mod.rs:979`), `Import`
+(`import_cmd.rs:454`, `restore_cmd.rs:1610`, `transaction.rs:908`), and
+`LibraryChange` (`library_cmd.rs:28`, `:62`). `SnippetRun`, `PremadeInstall`,
 and `SyncConflictWrite` have **no producer** — they exist so the taxonomy stays
 stable, and `SyncConflictWrite`/`SyncMerge` suppression is a backstop rather
 than the primary loop guard (the sync merge path never notifies at all).
@@ -145,9 +145,9 @@ re-exported unchanged by `policy.rs` (`src/auto_sync/policy.rs:107`).
 (LocalFailure; Internal at count ≥ 3), `NoAutomaticRetry`. Note that
 `NoAutomaticRetry` is **declared but never returned** by `retry_disposition` —
 it exists for the "only an explicit `snp sync` can retry" semantics and is
-matched defensively by the scheduler (`src/auto_sync/schedule.rs:101-103`).
+matched defensively by the scheduler (`src/auto_sync/schedule.rs:99-101`).
 
-Backoff schedule (`transient_backoff`, `src/auto_sync/policy.rs:146-158`):
+Backoff schedule (`transient_backoff`, `src/auto_sync/policy.rs:158-188`):
 5 s → 15 s → 30 s → 60 s → exponential, capped at 15 min, plus 0–20 % jitter.
 
 Retry behaviour is driven by durable backoff state in `auto-sync-status.toml` —
@@ -241,7 +241,7 @@ unlinking, 0o600. Distinct from the long-lived execution lock below.
 
 ## Scheduling (`schedule.rs`)
 
-`schedule_sync(state_dir, policy, caller)` (`src/auto_sync/schedule.rs:62-132`)
+`schedule_sync(state_dir, policy, caller)` (`src/auto_sync/schedule.rs:62-130`)
 is the **sole scheduling authority** — startup recovery, post-mutation, and
 explicit retry all go through it.
 
@@ -265,50 +265,50 @@ Decision order inside `schedule_sync`:
 1. `!policy.sync_configured` → `NotConfigured` (`schedule.rs:67-69`).
 2. `!policy.should_trigger()` → `Disabled` (`:71-73`).
 3. Pending marker missing → `NoPending`; **any other pending read error →
-   `Err(ScheduleError::Pending(..))`** (`:76-80`). A corrupt marker is never
+   `Err(ScheduleError::Pending(..))`** (`:75-79`). A corrupt marker is never
    collapsed into `NoPending`/`SpawnNow`/success.
 4. Everything below is guarded by `caller != Caller::ExplicitRetry`
-   (`schedule.rs:83`) — an explicit retry bypasses the backoff window, the
+   (`schedule.rs:81`) — an explicit retry bypasses the backoff window, the
    attention check, and the corrupt-status check alike.
    1. Backoff active (`next_attempt_at_unix_ms` in the future) →
-      `DeferredUntil(t)` (`:84-93`).
+      `DeferredUntil(t)` (`:82-91`).
    2. `attention_required && consecutive_failures > 0` → the last failure
       class's `retry_disposition` decides (`:98-122`). `RequiresAttention` /
       `NoAutomaticRetry` / `WaitForConfigurationChange` produce
       `RequiresAttention(class)` — unless the class is deferred *and* the
       config fingerprint changed, which releases the deferral and falls through
-      to `SpawnNow` (`:104-115`). `RetryAfter` falls through to `SpawnNow`
+      to `SpawnNow` (`:102-113`). `RetryAfter` falls through to `SpawnNow`
       (the worker re-reads the backoff window itself).
    3. A corrupt status file → `RequiresAttention(FailureClass::Internal)`
-      (`:124-126`).
-5. Otherwise → `SpawnNow` (`:131`).
+      (`:122-124`).
+5. Otherwise → `SpawnNow` (`:129`).
 
 **Execution-lock nuance.** The scheduler does not *block* on the execution
 lock, but it does *probe* it in one case: releasing a config-change deferral
 calls `status::release_deferral_on_config_change`
-(`schedule.rs:108-111`), which does a **non-blocking `try_acquire`** of the
-execution lock before rewriting the status file (`src/auto_sync/status.rs:339`);
+(`schedule.rs:106-109`), which does a **non-blocking `try_acquire`** of the
+execution lock before rewriting the status file (`src/auto_sync/status.rs:337`);
 if a worker owns it, the release is skipped and the deferral stands. This is
 the only execution-lock interaction on the scheduling path, and it never
 competes with a running worker.
 
 `Caller::{StartupRecovery, Mutation, ExplicitRetry}` selects logging and
 whether backoff may be bypassed (explicit retry only). `schedule_and_spawn`
-(`schedule.rs:163-171`) and `schedule_existing_pending` (`:150-158`) are the
+(`src/auto_sync/schedule.rs:164-171`) and `schedule_existing_pending` (`:148-159`) are the
 only translators of `SpawnNow` into a spawn, and both funnel through
-`spawn_worker_if_needed` (`:173-187`) — the single production call site of
-`execution_lock::spawn_worker` (`schedule.rs:181`; the only other reference in
-`src/` is the definition at `src/auto_sync/execution_lock.rs:614`). A
+`spawn_worker_if_needed` (`:174-188`) — the single production call site of
+`execution_lock::spawn_worker` (`schedule.rs:179`; the only other reference in
+`src/` is the definition at `src/auto_sync/execution_lock.rs:612`). A
 structural unit test pins that count, though it only scans `schedule.rs`
 itself, so a call added elsewhere in the workspace would not be caught by it
-(`schedule.rs:476-504`). `schedule_existing_pending` schedules already-recorded
+(`schedule.rs:148-159`). `schedule_existing_pending` schedules already-recorded
 intent (e.g. restore) without touching the generation. Under `test-support`,
 `SNP_SKIP_WORKER_SPAWN` suppresses the spawn (production: never checked —
-`src/auto_sync/schedule.rs:189-205`).
+`src/auto_sync/schedule.rs:187-203`).
 
 ## Worker (`worker.rs`, `execution_lock.rs`)
 
-`run(state_dir)` (`src/auto_sync/worker.rs:61-73`): resolve policy → `try_acquire`
+`run(state_dir)` (`src/auto_sync/worker.rs:64-76`): resolve policy → `try_acquire`
 (`AlreadyHeld` → `NothingToDo`, preserving pending) → `run_locked` loop.
 
 `run_locked` (`src/auto_sync/worker.rs:75-173`) holds the execution lock for
@@ -351,7 +351,7 @@ the **entire** cycle — debounce, sync, and follow-up — via `let _lock = lock
    | Marker removed between debounce and preflight | `NothingToDo` → exit 0 |
    | Lower generation that is the cleared-and-recreated case | `Ok(recreated)` — adopted as the new target, the cycle continues |
    | Lower generation that cannot be adopted | `Failed { class: Internal }` |
-   | Marker unreadable or corrupt | `Failed { class }` — `Transient` for `Io`/`Lock`, `LocalFailure` for `Deserialize`/`IntegrityMismatch`/`Corrupted` (`src/auto_sync/worker.rs:357-374`) |
+   | Marker unreadable or corrupt | `Failed { class }` — `Transient` for `Io`/`Lock`, `LocalFailure` for `Deserialize`/`IntegrityMismatch`/`Corrupted` (`src/auto_sync/worker.rs:367-384`) |
 
    **Both failure shapes go through `record_sync_failure`** — status file,
    backoff, `sync_completed` event, nonzero exit — so corruption can never be
@@ -378,7 +378,7 @@ the **entire** cycle — debounce, sync, and follow-up — via `let _lock = lock
 
 ### Failure recording and backoff
 
-`record_sync_failure` (`src/auto_sync/worker.rs:519-541`) is the single
+`record_sync_failure` (`src/auto_sync/worker.rs:527-549`) is the single
 failure sink for the worker. It:
 
 1. computes `consecutive = next_consecutive_failures(state_dir)` — the durable
@@ -399,9 +399,9 @@ status file carries the retry state.
 
 | Lock | File | Acquired by | Guards | Acquisition mode |
 |------|------|-------------|--------|------------------|
-| `SyncExecutionLock` | `auto-sync-execution.lock` | The detached worker (whole cycle); manual `snp sync`, explicit `--sync`, cron | All actual sync work — no two syncs can run concurrently | Worker: `try_acquire` (`AlreadyHeld` → cheap exit, `src/auto_sync/execution_lock.rs:143-147`). Foreground: `wait_acquire`, 30 s default (`:152-159`, timeout from `:24`) |
-| `WorkerLock` (legacy) | `auto-sync-worker.lock` | **No production path acquires it** | Nothing at runtime — inspection/diagnostics only | `try_acquire_worker` (`src/auto_sync/execution_lock.rs:277-281`) and `wait_acquire_worker` (`:291-298`) exist but are reached only through the `lock.rs` re-export shim (`src/auto_sync/lock.rs:3-7`); the only live consumers are the status snapshot (`src/status_snapshot.rs:310-330`) and the `snp sync repair` permission-hardening path (`src/commands/sync_cmd.rs:900-902`) |
-| `PendingTxnGuard` | `auto-sync-pending.lock` | Parent mutation commands and the worker | The pending marker's read-modify-write section only | `wait_acquire`, 10 s timeout (`src/auto_sync/pending_lock.rs:91-98`, `src/auto_sync/pending.rs:17`) |
+| `SyncExecutionLock` | `auto-sync-execution.lock` | The detached worker (whole cycle); manual `snp sync`, explicit `--sync`, cron | All actual sync work — no two syncs can run concurrently | Worker: `try_acquire` (`AlreadyHeld` → cheap exit, `src/auto_sync/execution_lock.rs:143-147`). Foreground: `wait_acquire`, 30 s default (`:152-159`, timeout from `:152`) |
+| `WorkerLock` (legacy) | `auto-sync-worker.lock` | **No production path acquires it** | Nothing at runtime — inspection/diagnostics only | `try_acquire_worker` (`src/auto_sync/execution_lock.rs:275-279`) and `wait_acquire_worker` (`:289-296`) exist but are reached only through the `lock.rs` re-export shim (`src/auto_sync/lock.rs:5-9`); the only live consumers are the status snapshot (`src/status_snapshot.rs:310-330`) and the `snp sync repair` permission-hardening path (`src/commands/sync_cmd.rs:904-906`) |
+| `PendingTxnGuard` | `auto-sync-pending.lock` | Parent mutation commands and the worker | The pending marker's read-modify-write section only | `wait_acquire`, 10 s timeout (`src/auto_sync/pending_lock.rs:115-122`, `src/auto_sync/pending.rs:17`) |
 
 ### Acquisition order
 
@@ -439,7 +439,7 @@ field 22. Non-Unix treats unknown PIDs as alive (conservative non-stealing).
 ## Detachment
 
 `spawn_worker` re-execs `current_exe` with `auto-sync-worker --state-dir <dir>`
-(`src/auto_sync/execution_lock.rs:614-641`); stdio is nulled (stderr optionally
+(`src/auto_sync/execution_lock.rs:612-639`); stdio is nulled (stderr optionally
 appended to `SNP_AUTO_SYNC_WORKER_LOG` for debugging). Unix detaches with
 `libc::setsid()` in `pre_exec` (new session, no controlling terminal, outlives
 the parent); Windows uses `DETACHED_PROCESS | CREATE_NO_WINDOW`. Parent
@@ -469,7 +469,7 @@ Manual sync and cron keep their existing (unbounded) timeout behaviour.
 ## Trigger matrix (`notification.rs` + call sites)
 
 `notify_mutation(kind, origin)` resolves policy and calls
-`notify_local_mutation` (`src/auto_sync/notification.rs:57-68`), which
+`notify_local_mutation` (`src/auto_sync/notification.rs:76-81`), which
 delegates to `notify_local_mutation_with_dir` and performs one generation
 increment and one scheduling attempt
 (`src/auto_sync/notification.rs:83-133`). Results
@@ -478,27 +478,27 @@ increment and one scheduling attempt
 | Variant | Meaning |
 |---------|---------|
 | `Disabled` | No sync account configured **and** no `sync.toml` in the state dir (`notification.rs:88-95`). A broken-but-present `sync.toml` still records pending, so the mutation is not lost. |
-| `Suppressed` | `SyncMerge` origin (`notification.rs:99-106`), or a spawn that was not performed because the schedule did not return `SpawnNow` (`:121`). |
+| `Suppressed` | `SyncMerge` origin (`notification.rs:287-294`), or a spawn that was not performed because the schedule did not return `SpawnNow` (`:145`). |
 | `PendingRecorded { generation: u64 }` | Generation is durable, but the policy does not trigger (`notification.rs:112-116`). |
 | `Scheduled { generation: u64 }` | Worker spawned (`notification.rs:118-120`). |
 | `SchedulingFailed { generation: Option<u64> }` | Pending preserved, local commit intact (`notification.rs:122-124`, `:130`). `None` means the pending marker itself could not be written; `Some(g)` means the marker is durable but the spawn failed. |
 
 | Command | `MutationKind` / `Origin` | Triggers? |
 |---------|---------------------------|-----------|
-| `snp new` (all sources) | `SnippetCreate` / `User` | Yes, after atomic save (`new_cmd.rs:650`) |
-| `snp edit` (editor, changed only) | `SnippetUpdate` / `User` | Yes, after the editor closes — including editor-failure-with-changes (`edit_cmd.rs:107`, `:130`) |
+| `snp new` (all sources) | `SnippetCreate` / `User` | Yes, after atomic save (`new_cmd.rs:659`) |
+| `snp edit` (editor, changed only) | `SnippetUpdate` / `User` | Yes, after the editor closes — including editor-failure-with-changes (`edit_cmd.rs:109`, `:132`) |
 | `snp edit --output` / `--clear-output` (by filter or ID) | — | **No** (no notify call; `output` is local-only, nothing remote to sync) |
-| TUI delete | `SnippetDelete` / `User` | Yes, after tombstone save (`commands/mod.rs:444`); with `--sync`, explicit sync instead |
-| `snp import pet` (create / merge-changed / replace) | `Import` / `Import` | Yes, after the library file **and** config registration (`import_cmd.rs:473`) |
+| TUI delete | `SnippetDelete` / `User` | Yes, after tombstone save (`commands/mod.rs:979`); with `--sync`, explicit sync instead |
+| `snp import pet` (create / merge-changed / replace) | `Import` / `Import` | Yes, after the library file **and** config registration (`import_cmd.rs:461`) |
 | `snp import pet` (dry-run, strict abort, parse failure, no-op merge) | — | **No** |
-| `snp library create` / `snp library delete` | `LibraryChange` / `User` | Yes, after manager success (`library_cmd.rs:29`, `:64`) |
+| `snp library create` / `snp library delete` | `LibraryChange` / `User` | Yes, after manager success (`library_cmd.rs:28`, `:62`) |
 | `snp library set-primary` / `list` / `show` | — | **No** (local-only metadata / read-only) |
 | `snp premade get` | — | **No** (local copy of remote data) |
 | `snp sync` (manual) / `--sync` paths | — | Clears pending (observe → sync → generation-scoped clear), never schedules |
 | Sync merge writes | — | **No** — the merge path never notifies at all. `MutationKind::SyncConflictWrite` and `MutationOrigin::SyncMerge` have **no production producer**; the origin suppression (`src/auto_sync/policy.rs:99-102`) is the backstop if a future call site adds one. |
 | `AccountConfig` mutations | `AccountConfig` | **No** (`is_syncable_mutation() == false`) |
-| Restore commit | `Import` | `ensure_pending_for_transaction` + `schedule_existing_pending` only — no new generation (`restore_cmd.rs:1653-1665`, `:1720-1728`) |
-| Crash recovery of a committed-local transaction | `Import` | `ensure_pending_for_transaction` only (`transaction.rs:915-921`) |
+| Restore commit | `Import` | `ensure_pending_for_transaction` + `schedule_existing_pending` only — no new generation (`restore_cmd.rs:1719-1731`, `:1719-1727`) |
+| Crash recovery of a committed-local transaction | `Import` | `ensure_pending_for_transaction` only (`transaction.rs:787-793`) |
 
 Each command notifies strictly after its authoritative commit point (after
 `save_library`, after the library file **and** config registration for import,
@@ -524,7 +524,7 @@ observe-then-clear shape in `sync_cmd.rs`.
 `status_snapshot::capture_snapshot()` (which resolves them through
 `auto_sync::paths` with `process_alive` liveness probes) and maps each
 `StatusDiagnostic` to a dotted code via `map_snapshot_diagnostic`
-(`src/commands/doctor_cmd.rs:70-134`):
+(`src/commands/doctor_cmd.rs:70-133`):
 
 - `compat.sync.checked` (Info) summary carrying the top-level sync state.
 - `sync.config.load_failed` / `sync.config.not_configured` — configuration
@@ -565,7 +565,7 @@ absent from the binary (`src/auto_sync/test_events.rs:30-53`, `:100-109`).
 Each line is `{schema, seq, component, event, pid, generation, at_unix_ms,
 detail}` (`:70-79`). The worker emits `worker`/`started` on entry
 (`src/auto_sync/worker.rs:63`), `worker`/`sync_started` before the sync
-(`:413-419`), and `worker`/`sync_completed` after every attempt
+(`:554-560`), and `worker`/`sync_completed` after every attempt
 (`:534-542`).
 
 ---
@@ -602,10 +602,10 @@ detail}` (`:70-79`). The worker emits `worker`/`started` on entry
    failure never rolls back or corrupts the local commit.**
 3. The parent never holds the execution lock. The scheduler never *blocks* on
    it; its single non-blocking probe is the config-change deferral release
-   (`src/auto_sync/status.rs:339`).
+   (`src/auto_sync/status.rs:337`).
 4. `schedule_sync` is the sole scheduling authority and `spawn_worker_if_needed`
    is the sole spawn site — structurally pinned by a unit test that counts
-   `spawn_worker` references in `schedule.rs` (`src/auto_sync/schedule.rs:476-504`;
+   `spawn_worker` references in `schedule.rs` (`src/auto_sync/schedule.rs:474-502`;
    the test scans that one file, not the whole workspace).
 5. Pending generations are monotonic; a lower generation fails closed except
    the cleared-and-recreated case (generation exactly `1` **and** a strictly
@@ -669,4 +669,4 @@ detail}` (`:70-79`). The worker emits `worker`/`started` on entry
   write failure never clears pending. `src/auto_sync/status.rs:8-10`.
 - **`config_fingerprint` is a `DefaultHasher` digest**, so its numeric value
   changes across Rust toolchain releases. Only the comparison against the
-  stored value is meaningful. `src/auto_sync/status.rs:319-329`.
+  stored value is meaningful. `src/auto_sync/status.rs:317-327`.

@@ -12,7 +12,7 @@ not a crash. Read it before touching the save path.
 
 ## Rule 1: the save path does NOT post-process TOML
 
-`save_library()` (`src/library/persistence.rs:258`) writes the output of
+`save_library()` (`src/library/persistence.rs:257`) writes the output of
 `toml::to_string_pretty` **verbatim**. There is exactly one
 serialization-then-write site, and nothing may run between them.
 
@@ -110,8 +110,8 @@ directory under `SensitiveConfig` semantics — but only on Unix
 (`src/utils/atomic.rs:353-354` is `#[cfg(unix)]`).
 
 > **Windows hazard.** `atomic_replace` calls `sync_parent_dir` unconditionally
-> (`src/utils/atomic.rs:460`), and `parent_dir_sync_durable` returns `Err` on
-> non-Unix (`src/utils/atomic.rs:170-179`). So on Windows an `atomic_replace`
+> (`src/utils/atomic.rs:216`), and `parent_dir_sync_durable` returns `Err` on
+> non-Unix (`src/utils/atomic.rs:162-180`). So on Windows an `atomic_replace`
 > with `DurableUserData`/`SensitiveConfig` **replaces the target and then
 > returns an error** — and never returns the `AtomicWriteReport`. Callers that
 > treat `Err` as "not written" are wrong on Windows. `write_private_atomic` is

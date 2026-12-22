@@ -122,7 +122,6 @@ pub fn run(
         .map(|index| (*index, &snippets.snippets[*index]))
         .collect();
 
-    // Apply sort if specified
     if let Some(ref opts) = sort_opts {
         let indices: Vec<usize> = filtered.iter().map(|(i, _)| *i).collect();
         // Usage data only affects LastUsed/MostUsed ordering; skip the

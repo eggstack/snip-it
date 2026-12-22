@@ -29,7 +29,7 @@ outright by the mutation gate.
 
 `ScopedConfigDir` is `#[cfg(any(test, feature = "test-support"))]`
 (`src/utils/config.rs:35`) and is re-exported from the crate root as
-`snip_it::ScopedConfigDir` under the same gate (`src/lib.rs:95-97`). **An
+`snip_it::ScopedConfigDir` under the same gate (`src/lib.rs:111-113`). **An
 integration test can only reach it when `test-support` is enabled** — which is
 why `tests/identity_contract.rs` is gated on that feature.
 

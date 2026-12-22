@@ -22,7 +22,7 @@ pub enum DiagnosticReportFormat {
 | Format | Stream | Producer |
 |---|---|---|
 | `human` | **stderr** | `emit_human_report(&report)` (`doctor_report.rs:16-123`) |
-| `json` | **stdout** | `serde_json::to_string_pretty(&report)` (`src/commands/doctor_cmd.rs:1297-1302`) |
+| `json` | **stdout** | `serde_json::to_string_pretty(&report)` (`src/commands/doctor_cmd.rs:1264-1269`) |
 
 The human report goes to stderr so that the JSON on stdout stays machine-parseable; the two are never mixed on one stream.
 
@@ -48,11 +48,11 @@ pub struct DoctorReport {
 }
 ```
 
-(`src/diagnostics.rs:106-124`.) `DoctorReport::new(strict_mode)` sets `schema_version` to `"1.0.0"`, `analysis_mode` to `"diagnostic"`, `dry_run` to `true`, and `source` to `None` (`:126-145`). `tool_version` comes from `crate::diagnostics::version()`, which is `env!("CARGO_PKG_VERSION")` (`:147-150`).
+(`src/diagnostics.rs:223-239`.) `DoctorReport::new(strict_mode)` sets `schema_version` to `"1.0.0"`, `analysis_mode` to `"diagnostic"`, `dry_run` to `true`, and `source` to `None` (`src/diagnostics.rs:241-260`). `tool_version` comes from `crate::diagnostics::version()`, which is `env!("CARGO_PKG_VERSION")` (`src/diagnostics.rs:263-265`).
 
 ## Human rendering
 
-`emit_human_report` (`doctor_report.rs:16-123`) writes, in order:
+`emit_human_report` (`doctor_report.rs:17-123`) writes, in order:
 
 1. **Header** — `Doctor Report`, then `Source:` (only when `report.source` is `Some`), `Version:`, and `Entries:` (`:17-25`).
 2. **TOML Error** section — printed only when `report.has_toml_error` is true, with the detail from `report.toml_error_detail` (`:29-35`).
@@ -64,7 +64,7 @@ pub struct DoctorReport {
 8. **Supported features** — the `detected_capabilities` list, one per line (`:110-116`).
 9. **Suggested next command** — the `recommended_import_command` (`:118-122`).
 
-Counts come from `crate::diagnostics::diagnostic_counts(&report.diagnostics)`, which returns `(info_count, warning_count, error_count)` in that order (`src/diagnostics.rs:152-169`). Each severity section is emitted only when its count is greater than zero.
+Counts come from `crate::diagnostics::diagnostic_counts(&report.diagnostics)`, which returns `(info_count, warning_count, error_count)` in that order (`src/diagnostics.rs:270-284`). Each severity section is emitted only when its count is greater than zero.
 
 ### Diagnostic line format
 
@@ -77,9 +77,9 @@ Counts come from `crate::diagnostics::diagnostic_counts(&report.diagnostics)`, w
 
 ## JSON rendering
 
-The JSON form is the plain `serde_json` serialization of `DoctorReport` — the struct is `Serialize`/`Deserialize` (`src/diagnostics.rs:107`). There is no JSON-specific shaping, renaming, or field filtering: the JSON output and the human output are two views of the same struct.
+The JSON form is the plain `serde_json` serialization of `DoctorReport` — the struct is `Serialize`/`Deserialize` (`src/diagnostics.rs:222`). There is no JSON-specific shaping, renaming, or field filtering: the JSON output and the human output are two views of the same struct.
 
-`CompatibilityDiagnostic::span` is `#[serde(skip_serializing_if = "Option::is_none")]` (`src/diagnostics.rs:36-37`), so the `span` key is **absent** from the JSON unless a span is actually present. In practice doctor never sets a span, so the key is normally omitted.
+`CompatibilityDiagnostic::span` is `#[serde(skip_serializing_if = "Option::is_none")]` (`src/diagnostics.rs:151`), so the `span` key is **absent** from the JSON unless a span is actually present. In practice doctor never sets a span, so the key is normally omitted.
 
 ## Boundary with `doctor_cmd`
 
@@ -122,8 +122,8 @@ so `src/main.rs` can name it as `commands::doctor_cmd::DiagnosticReportFormat` w
 
 ## Gotchas
 
-- The human report does **not** print a "no issues found" line (unlike `snp validate`, which prints "No issues found." — `validate_cmd.rs:620-623`). An empty doctor report is just the header.
+- The human report does **not** print a "no issues found" line (unlike `snp validate`, which prints "No issues found." — `validate_cmd.rs:583`). An empty doctor report is just the header.
 - Info diagnostics never display their `suggestion`, even though the field is populated in some cases (e.g. `W-TYPE-MISMATCH` carries one, `I-FIELD-UNKNOWN` does not).
 - The `Duplicates` and `Normalizations` sections are rendered from dedicated report fields, **not** from the diagnostics list. A duplicate that also produced a `W-DUP-CMD` diagnostic appears in both sections.
-- `report.source` is `None` in `--compatibility` and `--sync` modes (`doctor_cmd.rs:472`, `:1280`), so the `Source:` line is omitted there.
+- `report.source` is `None` in `--compatibility` and `--sync` modes (`doctor_cmd.rs:458`, `:1269`), so the `Source:` line is omitted there.
 - The rendering layer holds no state and performs no I/O beyond writing to stderr — it is safe to reuse for other report types, but nothing else does so today.

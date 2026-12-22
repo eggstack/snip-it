@@ -1,9 +1,12 @@
-//! Plan 008 compatibility: top-level and `snp data ...` spellings share one
+//! Compatibility: top-level and `snp data ...` spellings share one
 //! canonical argument schema and dispatch to the same implementation.
 //!
 //! Proves equivalent behavior for validate, backup, repair dry-run, restore
 //! dry-run, status JSON, and delete JSON. Both spellings must succeed with
 //! the same exit codes and equivalent machine-readable output.
+//!
+//! Also pins the repair read-only contract: `--dry-run` outranks `--apply`,
+//! so a dry run never writes even when both flags are present.
 
 mod support;
 
@@ -155,6 +158,73 @@ fn repair_dry_run_top_and_data_are_equivalent() {
         top_json["items"].as_array().map(|a| a.len()),
         data_json["items"].as_array().map(|a| a.len()),
         "repair item counts must match"
+    );
+}
+
+#[test]
+fn repair_dry_run_outranks_apply_and_writes_nothing() {
+    let (_tmp, config_dir) = setup_test_env();
+    setup_basic_library(&config_dir);
+
+    // An orphaned usage entry: its snippet ID is not in any library, so the
+    // prune repair would remove it. This makes the fixture actually repairable,
+    // so a dry run that leaves it alone is not vacuously correct.
+    let usage_path = config_dir.join("usage.toml");
+    let usage_before = r#"[[entries]]
+id = "gone-snippet-id"
+use_count = 7
+last_used_at = 1700000000
+"#;
+    fs::write(&usage_path, usage_before).unwrap();
+
+    let cases: &[&[&str]] = &[
+        &["repair", "--dry-run", "--apply", "--json"],
+        &["data", "repair", "--dry-run", "--apply", "--json"],
+    ];
+    for args in cases {
+        let output = run_args(&config_dir, args);
+        assert_success(&output, &format!("snp {}", args.join(" ")));
+        let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            json["exit_status"],
+            "dry_run",
+            "snp {} must report a dry run, not an applied repair",
+            args.join(" ")
+        );
+        assert_eq!(
+            json["applied"],
+            0,
+            "snp {} must not apply any repair",
+            args.join(" ")
+        );
+        assert_eq!(
+            json["backups"].as_array().map(|a| a.len()),
+            Some(0),
+            "snp {} must not take a pre-repair backup",
+            args.join(" ")
+        );
+    }
+
+    assert_eq!(
+        fs::read_to_string(&usage_path).unwrap(),
+        usage_before,
+        "a dry run must leave the usage index untouched"
+    );
+    assert!(
+        !config_dir.join("backups").exists(),
+        "a dry run must not create a backup directory"
+    );
+
+    // Control: the same fixture IS repaired when `--apply` is passed alone,
+    // so the assertions above prove precedence, not a missing finding.
+    let applied = run_args(&config_dir, &["repair", "--apply", "--json"]);
+    assert_success(&applied, "snp repair --apply");
+    let json: serde_json::Value = serde_json::from_slice(&applied.stdout).unwrap();
+    assert_eq!(json["exit_status"], "repaired");
+    assert_ne!(
+        fs::read_to_string(&usage_path).unwrap(),
+        usage_before,
+        "--apply alone must prune the orphaned usage entry"
     );
 }
 
@@ -329,4 +399,39 @@ fn organize_top_and_data_produce_equivalent_json() {
     assert_eq!(top_json["id"], data_json["id"]);
     assert_eq!(top_json["favorite"], data_json["favorite"]);
     assert_eq!(top_json["folders"], data_json["folders"]);
+}
+
+/// The bare `snp` spelling is the run command with no flags. The README and
+/// the command overview document it as the shortest way to run a snippet, so
+/// the two spellings must stay behaviorally identical.
+fn assert_bare_snp_matches_run(config_dir: &Path, label: &str) {
+    let bare = run_args(config_dir, &[]);
+    let explicit = run_args(config_dir, &["run"]);
+
+    assert_eq!(
+        bare.status.code(),
+        explicit.status.code(),
+        "{label}: bare `snp` and `snp run` must exit alike"
+    );
+    assert_eq!(
+        bare.stdout, explicit.stdout,
+        "{label}: bare `snp` and `snp run` must write alike"
+    );
+    assert_eq!(
+        bare.stderr, explicit.stderr,
+        "{label}: bare `snp` and `snp run` must report alike"
+    );
+}
+
+#[test]
+fn bare_snp_matches_snp_run_without_a_library() {
+    let (_tmp, config_dir) = setup_test_env();
+    assert_bare_snp_matches_run(&config_dir, "no library");
+}
+
+#[test]
+fn bare_snp_matches_snp_run_with_a_library() {
+    let (_tmp, config_dir) = setup_test_env();
+    setup_basic_library(&config_dir);
+    assert_bare_snp_matches_run(&config_dir, "with library");
 }

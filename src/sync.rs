@@ -195,7 +195,7 @@ impl RetryBackoff {
 /// the manual `push_snippets_batch` / `sync_with_retry` loops. A macro (not a
 /// generic async helper) is used because Tonic clients borrow `&mut self` per
 /// RPC; a closure-based helper would require complex lifetime machinery for
-/// no policy benefit (see Plan 012 handoff note).
+/// no policy benefit.
 ///
 /// Preserved semantics:
 /// - total attempts = 1 initial + `max_retries` retries (default 4);
@@ -334,7 +334,6 @@ pub(crate) fn add_api_key_metadata<T>(request: &mut tonic::Request<T>, api_key: 
         tracing::error!("refusing to attach an empty API key to a sync request");
         return;
     }
-    // The credential copy is zeroized when it goes out of scope.
     let header_value = zeroize::Zeroizing::new(format!("Bearer {api_key}"));
     match header_value.parse::<tonic::metadata::MetadataValue<tonic::metadata::Ascii>>() {
         Ok(val) => {
@@ -818,7 +817,6 @@ impl SyncClient {
         push_rejected_count: usize,
     ) -> SnipResult<crate::proto::SyncResponse> {
         if !first_has_more || first_snippets_len == 0 {
-            // Take ownership of the accumulated vectors for the final response.
             let snippets = std::mem::take(all_server_snippets);
             let skipped = std::mem::take(all_skipped_ids);
             return Self::build_sync_response(
@@ -1710,30 +1708,61 @@ fn snippet_field_encoded_len(snippet: &crate::proto::Snippet) -> usize {
     1 + varint_encoded_len(encoded_len) + encoded_len
 }
 
+/// Hard bound on the number of snippets in one sync request.
+///
+/// The server rejects any request carrying more than `snip-sync`'s
+/// `DEFAULT_MAX_SYNC_SNIPPETS` snippets, so the client has to split on this
+/// dimension too: a byte ceiling alone lets a library of many small snippets
+/// build a batch the server refuses.
+pub(crate) const DEFAULT_MAX_SYNC_SNIPPETS_PER_REQUEST: usize = 10_000;
+
 /// Build byte-bounded upload batches from encrypted snippets.
 ///
 /// Uses Prost encoded length to measure the actual request size. Each batch is
 /// measured against `SyncRequest` (the larger envelope used for the first
-/// batch); batches that fit `SyncRequest` also fit `PushSnippetsRequest`.
+/// batch); batches that fit `SyncRequest` also fit `PushSnippetsRequest`. The
+/// sequence cursor is part of every `SyncRequest`, so it is part of the
+/// measured envelope: a non-zero cursor costs a few more bytes on the wire
+/// and the ceiling must account for it.
 ///
 /// Returns `RequestTooLarge` if any individual snippet exceeds the ceiling
 /// before any batch is sent. Batches are built incrementally: tentatively
 /// append one snippet, measure, keep or finalize. After an overflow split the
 /// new singleton is immediately re-validated so an oversized item following a
 /// small item is caught before any remote mutation.
-/// Build byte-bounded upload batches, measuring the envelope that carries
-/// the sequence cursor as well.
-///
-/// The sequence cursor is part of every `SyncRequest`, so it is part of the
-/// measured envelope: a non-zero cursor costs a few more bytes on the wire
-/// and the ceiling must account for it.
 pub(crate) fn build_upload_batches(
+    encrypted_snippets: Vec<crate::proto::Snippet>,
+    library_id: &str,
+    last_sync: i64,
+    last_sync_sequence: i64,
+    sync_limit: i32,
+    byte_ceiling: usize,
+) -> SnipResult<Vec<Vec<crate::proto::Snippet>>> {
+    build_upload_batches_with_limits(
+        encrypted_snippets,
+        library_id,
+        last_sync,
+        last_sync_sequence,
+        sync_limit,
+        byte_ceiling,
+        DEFAULT_MAX_SYNC_SNIPPETS_PER_REQUEST,
+    )
+}
+
+/// Build upload batches bounded by both a byte ceiling and a snippet count.
+///
+/// The server refuses a request whose snippet count exceeds
+/// `DEFAULT_MAX_SYNC_SNIPPETS_PER_REQUEST`, so the count is a second,
+/// independent limit: many small snippets fit inside the byte ceiling but
+/// still overflow the server's per-request cap.
+fn build_upload_batches_with_limits(
     mut encrypted_snippets: Vec<crate::proto::Snippet>,
     library_id: &str,
     last_sync: i64,
     last_sync_sequence: i64,
     sync_limit: i32,
     byte_ceiling: usize,
+    count_ceiling: usize,
 ) -> SnipResult<Vec<Vec<crate::proto::Snippet>>> {
     // Sort by snippet ID for deterministic ordering across retries.
     encrypted_snippets.sort_by(|a, b| a.id.cmp(&b.id));
@@ -1751,7 +1780,6 @@ pub(crate) fn build_upload_batches(
 
         if current_encoded_size > byte_ceiling {
             if current_batch.len() == 1 {
-                // Single item exceeds ceiling — fail before any send.
                 let oversized = &current_batch[0];
                 return Err(SnipError::sync_failure(
                     SyncFailureKind::RequestTooLarge,
@@ -1796,6 +1824,14 @@ pub(crate) fn build_upload_batches(
                     )),
                 ));
             }
+        }
+
+        // Split on the snippet count as well: the byte ceiling alone would
+        // let a library of many small snippets build a batch the server
+        // refuses.
+        if count_ceiling > 0 && current_batch.len() >= count_ceiling {
+            batches.push(std::mem::take(&mut current_batch));
+            current_encoded_size = base_encoded_size;
         }
     }
 
@@ -2322,6 +2358,41 @@ mod tests {
                 .unwrap();
         assert_eq!(batches.len(), 1);
         assert_eq!(batches[0].len(), 5);
+    }
+
+    #[test]
+    fn test_build_upload_batches_splits_on_the_snippet_count_ceiling() {
+        let snippets: Vec<_> = (0..5)
+            .map(|i| make_encrypted_snippet(&format!("s{i}"), 10))
+            .collect();
+        let batches = build_upload_batches_with_limits(
+            snippets,
+            "lib",
+            0,
+            0,
+            1000,
+            DEFAULT_CLIENT_REQUEST_CEILING,
+            2,
+        )
+        .unwrap();
+        assert_eq!(batches.len(), 3);
+        assert_eq!(batches[0].len(), 2);
+        assert_eq!(batches[1].len(), 2);
+        assert_eq!(batches[2].len(), 1);
+    }
+
+    #[test]
+    fn test_build_upload_batches_never_exceeds_the_server_count_cap() {
+        let snippets: Vec<_> = (0..DEFAULT_MAX_SYNC_SNIPPETS_PER_REQUEST + 1)
+            .map(|i| make_encrypted_snippet(&format!("s{i}"), 10))
+            .collect();
+        let batches =
+            build_upload_batches(snippets, "lib", 0, 0, 1000, DEFAULT_CLIENT_REQUEST_CEILING)
+                .unwrap();
+        assert_eq!(batches.len(), 2);
+        for batch in &batches {
+            assert!(batch.len() <= DEFAULT_MAX_SYNC_SNIPPETS_PER_REQUEST);
+        }
     }
 
     #[test]

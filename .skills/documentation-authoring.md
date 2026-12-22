@@ -60,13 +60,73 @@ when re-reading their own prose. Validate mechanically instead of by eye:
 
 ```bash
 # scans every markdown doc in .skills/, docs/, plans/, architecture/ plus the
-# root documents; reports out-of-range, bad-range, and blank-target citations
-python3 /tmp/citation_check.py
+# root documents; reports out-of-range, bad-range, blank-target, and
+# unresolved-target citations
+python3 scripts/citation_check.py
 ```
 
 Treat every reported line as a real finding until proven otherwise. Fix the
-document (the code is the truth), not the citation.
+document (the code is the truth), not the citation. The script exits non-zero
+while any finding remains, so it also serves as a gate once the backlog is
+cleared.
 
+The script separates two tiers:
+
+- **Live contracts** — `architecture/`, `.skills/`, `docs/`, and the root
+  documents. These describe code that exists today, so a finding there is a
+  real defect and makes the script exit non-zero.
+- **Historical records** — `plans/`. An implementation plan pins a
+  `Repository baseline:` commit and cites the code as it stood at that
+  milestone. Line drift there is expected, and re-pointing those citations
+  would falsify the record, so they are reported as `historical-drift` and do
+  not block. Pass `--strict-plans` to block on them as well.
+
+### The semantic check
+
+`scripts/citation_check.py` proves that a cited line exists and is not blank.
+It cannot prove that the line holds the construct the sentence names — a
+citation that drifted three lines still points at valid code and passes.
+`scripts/citation_anchor_check.py` closes that gap:
+
+```bash
+# for every doc that names a symbol, check that a citation in the same scope
+# actually reaches that symbol's definition
+python3 scripts/citation_anchor_check.py
+```
+
+The rule is **table-row scoped**. In a table row, each cell that carries a
+citation is responsible for the symbols in that cell, and the first cell that
+names a symbol without carrying a citation is the row's subject: every symbol
+the subject names must be located by one of the row's citations. A symbol
+defined in exactly one place has exactly one location — if the row's
+citations never reach it, the row names a construct it does not locate.
+Symbols the tree defines in more than one place are skipped (those are
+call-site references), and `plans/` findings are reported as
+`historical-drift` unless `--strict-plans` is passed.
+
+Prose is deliberately **not** checked mechanically: which construct a
+sentence belongs to is genuinely ambiguous, so a prose citation stays a human
+judgement. Open the cited line and confirm it holds what the sentence says.
+Both scripts exit non-zero while a finding remains, so they work as gates
+once their backlogs are clear.
+
+### What a `:NNN` shorthand refers to
+
+A bare `:NNN` continues the file the surrounding prose is about. The check
+resolves that context in this order:
+
+1. a path named earlier on the same line;
+2. the `// path/to/file.rs` header that opens a fenced code block — this
+   tree's convention for "the code below comes from here";
+3. the document's own subject file, for the one-module-per-document layout
+   (`architecture/commands/foo.md` is about `src/commands/foo.rs`).
+
+When a claim needs a different file than the current context, write the path
+out in full instead of relying on the shorthand.
+
+The check proves that a cited line exists and is not blank. It cannot prove
+that the line holds the construct the sentence names — that stays a human
+judgement, and the reason the wording around a citation matters.
 The same discipline applies to **links**: a relative link to a file or a
 `#anchor` that no longer resolves is a broken contract. Renaming a doc means
 updating every inbound link, including `docs/README.md` and
@@ -99,7 +159,7 @@ A new subcommand touches more than the dispatch arm. The full set:
    commands (`sync_cmd`, `import_cmd`, `library_cmd`, `premade_cmd`,
    `shell_cmd`) keep their schema in `src/main.rs` rather than in
    `src/commands/`; the other modules define a canonical `*Args` struct.
-2. **`src/main.rs:924`** — a `command_behavior()` arm. Every new subcommand
+2. **`src/main.rs:965`** — a `command_behavior()` arm. Every new subcommand
    needs one; it declares the startup-recovery policy (whether the command
    triggers interrupted-transaction recovery before it runs).
 3. **`src/outcome.rs`** — a `CliOutcome` variant and its exit-code mapping,
@@ -135,6 +195,11 @@ no longer exists.
   "repair" them — repairing them falsifies the historical record. A mechanical
   citation sweep will report them; treat `docs/archive/**` findings as
   expected.
+- **The same applies to `plans/**`.** A closed milestone's body stays in
+  place as the record of what that milestone decided and observed. Its
+  citations describe the baseline tree, so they drift as the code moves. The
+  citation checker reports them as `historical-drift` rather than as
+  defects; leave them alone unless the plan's *substance* is wrong.
 - When superseding a doc, move it to `docs/archive/` and add a status line
   saying what superseded it and when. Preserve the original content — the
   archive is traceability, not a rubbish bin.
@@ -163,7 +228,8 @@ release. A docs-only change does not bump the version.
 
 ```bash
 bash scripts/check.sh                              # the authoritative gate
-python3 /tmp/citation_check.py                     # citations
+python3 scripts/citation_check.py                  # citations exist and are not blank
+python3 scripts/citation_anchor_check.py           # citations reach the construct they name
 ```
 
 Then, for a documentation change:

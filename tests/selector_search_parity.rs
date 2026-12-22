@@ -1,4 +1,4 @@
-//! Plan 011 parity tests: CLI-core and MCP read paths share one
+//! Parity tests: CLI-core and MCP read paths share one
 //! selector/search contract.
 //!
 //! The same fixture library must produce equivalent identities and ordering

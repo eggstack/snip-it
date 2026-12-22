@@ -158,38 +158,29 @@ pub fn rank_snippets(
         }
 
         let primary = match opts.mode {
-            SnippetSort::Relevance => {
-                // Higher score is better; None scores sort after all Some.
-                match (&a.fuzzy_score, &b.fuzzy_score) {
-                    (Some(sa), Some(sb)) => sb.cmp(sa),
-                    (Some(_), None) => std::cmp::Ordering::Less,
-                    (None, Some(_)) => std::cmp::Ordering::Greater,
-                    (None, None) => std::cmp::Ordering::Equal,
-                }
-            }
+            SnippetSort::Relevance => match (&a.fuzzy_score, &b.fuzzy_score) {
+                (Some(sa), Some(sb)) => sb.cmp(sa),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => std::cmp::Ordering::Equal,
+            },
             SnippetSort::Recent => match b.updated_at.cmp(&a.updated_at) {
                 std::cmp::Ordering::Equal => b.created_at.cmp(&a.created_at),
                 other => other,
             },
-            SnippetSort::LastUsed => {
-                // Higher last_used_at first; None sorts after Some.
-                match (&a.last_used_at, &b.last_used_at) {
+            SnippetSort::LastUsed => match (&a.last_used_at, &b.last_used_at) {
+                (Some(au), Some(bu)) => bu.cmp(au),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => std::cmp::Ordering::Equal,
+            },
+            SnippetSort::MostUsed => match b.use_count.cmp(&a.use_count) {
+                std::cmp::Ordering::Equal => match (&a.last_used_at, &b.last_used_at) {
                     (Some(au), Some(bu)) => bu.cmp(au),
                     (Some(_), None) => std::cmp::Ordering::Less,
                     (None, Some(_)) => std::cmp::Ordering::Greater,
                     (None, None) => std::cmp::Ordering::Equal,
-                }
-            }
-            SnippetSort::MostUsed => match b.use_count.cmp(&a.use_count) {
-                std::cmp::Ordering::Equal => {
-                    // Higher last_used_at first; None sorts after Some.
-                    match (&a.last_used_at, &b.last_used_at) {
-                        (Some(au), Some(bu)) => bu.cmp(au),
-                        (Some(_), None) => std::cmp::Ordering::Less,
-                        (None, Some(_)) => std::cmp::Ordering::Greater,
-                        (None, None) => std::cmp::Ordering::Equal,
-                    }
-                }
+                },
                 other => other,
             },
             SnippetSort::Description => a.desc_lower.cmp(&b.desc_lower),
@@ -219,7 +210,6 @@ pub fn rank_snippets(
             }
         }
 
-        // 5. Original index (stable)
         if primary == std::cmp::Ordering::Equal {
             a.index.cmp(&b.index)
         } else {

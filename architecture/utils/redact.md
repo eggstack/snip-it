@@ -15,7 +15,7 @@ the unit-test tail that starts at `src/utils/redact.rs:40`).
 two test-only credential seams — see `.skills/keychain-integration.md`), the
 encryption of synced payloads (`.skills/encryption-module.md`), and the
 **separate**, line-oriented backup redactor in
-`src/commands/backup_archive.rs:358` (documented under
+`src/commands/backup_archive.rs:379` (documented under
 [Backups](#backup-redaction-is-a-different-mechanism) below).
 
 **This is defense-in-depth, not a security boundary.** The module's own doc
@@ -152,7 +152,7 @@ pub(crate) use crate::utils::redact::redact_secrets;
 `status::redact_secrets` is a **re-export, not a fork**. A grep for
 `redact_secrets` must show exactly one regex set.
 
-It is used by `sanitize_message` (`src/auto_sync/status.rs:291-297`), which
+It is used by `sanitize_message` (`src/auto_sync/status.rs:289-296`), which
 redacts and then strips control characters and truncates to
 `MAX_MESSAGE_LEN = 512` (`src/auto_sync/status.rs:20`) before the message is
 written to the durable auto-sync status file.
@@ -184,7 +184,7 @@ boundary to 77 characters plus `...`.
 ### Error display
 
 `SnipError::Command`'s `Display` implementation redacts at the **Display
-layer** (`src/error.rs:190`, `:194`), so every consumer of the rendered error
+layer** (`src/error.rs:209`, `src/error.rs:213`), so every consumer of the rendered error
 is covered — not just the logging path:
 
 ```rust
@@ -206,8 +206,8 @@ Each argument is redacted and then truncated to 37 characters plus `...` if
 it exceeds 40.
 
 > **Only `SnipError::Command` is redacted at the Display layer.**
-> `SnipError::Runtime { message, detail }` (`src/error.rs:209-215`) and
-> `SnipError::SyncFailure { kind, detail }` (`src/error.rs:216-222`) print
+> `SnipError::Runtime { message, detail }` (`src/error.rs:228-234`) and
+> `SnipError::SyncFailure { kind, detail }` (`src/error.rs:235-241`) print
 > their `detail` **verbatim** — redaction does not reach them. Never put a
 > credential in a `runtime_error(msg, detail)`; the detail is echoed as-is.
 
@@ -215,9 +215,9 @@ it exceeds 40.
 
 | Consumer | Site | Policy |
 |----------|------|--------|
-| `auto_sync::status` | `src/auto_sync/status.rs:27` (re-export), `:292` | Redact, strip control chars, truncate to 512 |
-| `logging::redact_command` | `src/logging.rs:314` | Redact; on any change replace the **whole** command with `<redacted-command>` |
-| `error::SnipError::Command` | `src/error.rs:190`, `:194` | Redact the command and each arg; truncate args to 40 chars |
+| `auto_sync::status` | `src/auto_sync/status.rs:27` (re-export), `:290` | Redact, strip control chars, truncate to 512 |
+| `logging::redact_command` | `src/logging.rs:312` | Redact; on any change replace the **whole** command with `<redacted-command>` |
+| `error::SnipError::Command` | `src/error.rs:209`, `src/error.rs:213` | Redact the command and each arg; truncate args to 40 chars |
 
 ## Backup Redaction Is a Different Mechanism
 
@@ -225,7 +225,7 @@ Backups do **not** use `redact_secrets`. They use a separate, line-oriented
 function in the backup module:
 
 ```rust
-// src/commands/backup_archive.rs:358-374
+// src/commands/backup_archive.rs:378-395
 pub(crate) fn redact_sync_config(content: &str) -> SnipResult<String>
 ```
 
@@ -239,7 +239,7 @@ api_key = "sk-secret-key-12345"   →   api_key = "<redacted>"
 server_url = "https://sync.example.com"   →   unchanged
 ```
 
-It is called from `src/commands/backup_cmd.rs:208` when the backup archive is
+It is called from `src/commands/backup_cmd.rs:209` when the backup archive is
 built.
 
 The two mechanisms are deliberately different:
@@ -259,11 +259,11 @@ key/value level. The message path only has to make a string safe to read.
 | File | Role |
 |------|------|
 | `src/utils/redact.rs` | The three regexes and `redact_secrets` |
-| `src/auto_sync/status.rs:26-27` | Re-export of the canonical function; `sanitize_message` at `:291-297` |
-| `src/logging.rs:314-334` | `redact_command` — whole-command replacement policy |
-| `src/error.rs:181-208` | `SnipError::Command` display-time redaction |
-| `src/commands/backup_archive.rs:358-374` | The separate backup redactor |
-| `src/commands/backup_cmd.rs:208` | Where the backup redactor is applied |
+| `src/auto_sync/status.rs:289-296` | Re-export of the canonical function; `sanitize_message` at `:289-296` |
+| `src/logging.rs:312-332` | `redact_command` — whole-command replacement policy |
+| `src/error.rs:200-227` | `SnipError::Command` display-time redaction |
+| `src/commands/backup_archive.rs:378-395` | The separate backup redactor |
+| `src/commands/backup_cmd.rs:209` | Where the backup redactor is applied |
 
 ## Invariants
 

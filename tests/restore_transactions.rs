@@ -1,4 +1,4 @@
-//! Restore transactionality tests (Workstream D).
+//! Restore transactionality tests.
 //!
 //! Verifies that restore uses the transaction module correctly:
 //! - dry run produces zero writes

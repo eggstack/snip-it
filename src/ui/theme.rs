@@ -65,9 +65,7 @@ const BRIGHT_THEME: Theme = Theme {
     escape_color: Color::DarkGray,
 };
 
-// ============================================================================
 // Halloy TOML schema (private)
-// ============================================================================
 //
 // Mirrors the post-2024.11 Halloy `Styles` struct. Every field is
 // `#[serde(default)]` so unknown fields and missing sections parse
@@ -376,8 +374,6 @@ fn first_some_color(candidates: &[Color]) -> Color {
 }
 
 // ============================================================================
-// ThemeManager
-// ============================================================================
 
 /// Configuration file for the theme system. Records the user's
 /// currently-active theme. Lives at `~/.config/snp/themes.toml`.
@@ -624,8 +620,6 @@ fn validate_theme_name(name: &str) -> Result<(), (&'static str, &'static str)> {
 }
 
 // ============================================================================
-// Process-global active theme
-// ============================================================================
 
 static ACTIVE_THEME: LazyLock<RwLock<Theme>> = LazyLock::new(|| RwLock::new(load_initial_theme()));
 
@@ -651,21 +645,17 @@ pub fn set_active_theme(theme: Theme) {
 /// 3. The hardcoded bundled default (`DEFAULT_BUNDLED`).
 /// 4. The built-in `DARK_THEME` (last-resort safety net).
 fn load_initial_theme() -> Theme {
-    // (1) themes.toml
     if let Some(theme) = load_from_themes_toml() {
         return theme;
     }
-    // (2) SNP_THEME
     if let Ok(value) = std::env::var("SNP_THEME")
         && let Some(theme) = resolve_legacy_or_filename(&value)
     {
         return theme;
     }
-    // (3) bundled default
     if let Some(theme) = parse_halloy_string(super::_generated_bundled_themes::DEFAULT_BUNDLED) {
         return theme;
     }
-    // (4) safety net
     DARK_THEME
 }
 
@@ -708,7 +698,6 @@ fn resolve_legacy_or_filename(value: &str) -> Option<Theme> {
                 );
                 return None;
             }
-            // Treat as a theme filename relative to themes/.
             let themes_dir = get_config_dir().join("themes");
             let path = themes_dir.join(format!("{other}.toml"));
             let content = fs::read_to_string(&path).ok()?;
@@ -723,7 +712,6 @@ fn parse_halloy_string(s: &str) -> Option<Theme> {
 }
 
 // ============================================================================
-// Style helpers (unchanged from the pre-PR-2 file)
 // ============================================================================
 
 pub(crate) fn style_fg(fg: Color) -> Style {
@@ -734,8 +722,6 @@ pub(crate) fn style_fg_bg(fg: Color, bg: Color) -> Style {
     Style::default().fg(fg).bg(bg)
 }
 
-// ============================================================================
-// Tests
 // ============================================================================
 
 #[cfg(test)]
@@ -865,7 +851,6 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // ThemeManager
     // ------------------------------------------------------------------
 
     #[test]

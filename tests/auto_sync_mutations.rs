@@ -1,14 +1,13 @@
 //! Auto-sync mutation trigger and durability matrix tests.
 //!
-//! Covers Workstream B (Local-First Durability Matrix) and
-//! Workstream G (Trigger Matrix Audit).
+//! Covers the local-first durability matrix and the trigger matrix audit.
 
 mod support;
 
 use std::fs;
 use support::helpers::*;
 
-// ── Workstream G: Trigger Matrix Audit ──
+// ── Trigger Matrix Audit ──
 
 /// Trigger matrix: new snippet triggers auto-sync.
 #[test]
@@ -238,7 +237,7 @@ fn test_trigger_matrix_all_mutation_kinds() {
     );
 }
 
-// ── Workstream B: Local-First Durability Matrix ──
+// ── Local-First Durability Matrix ──
 
 /// Incomplete local mutation (before write) fails without scheduling.
 #[test]

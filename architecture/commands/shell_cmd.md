@@ -50,8 +50,8 @@ pub enum ShellType {
 }
 ```
 
-`run(shell: ShellType)` (`:56-64`) dispatches to `generate_bash` (`:68`),
-`generate_zsh` (`:201`), or `generate_fish` (`:333`) and prints the
+`run(shell: ShellType)` (`src/commands/shell_cmd.rs:56-61`) dispatches to `generate_bash` (`:68`),
+`generate_zsh` (`:201`), or `generate_fish` (`:335`) and prints the
 template verbatim with `print!` — the template owns its own bytes, so no
 trailing newline is added.
 
@@ -64,18 +64,18 @@ deliberately separate enums — do not merge them.
 |-------|------------------|------------------|
 | Bash | `snp_select_raw` (`:125`), `snp_select_expanded` (`:129`), `snp_new_current` (`:133`), `snp_new_previous` (`:152`) | `__snp_select` (`:74`) |
 | Zsh | `snp_select_raw` (`:263`, `zle -N`), `snp_select_expanded` (`:264`, `zle -N`), `snp_new_current` (`:284`), `snp_new_previous` (`:320`) | `__snp_select` (`:208`), `__snp_new_current` (`:266`), `__snp_new_previous` (`:288`) |
-| Fish | `snp_select_raw` (`:388`), `snp_select_expanded` (`:392`), `snp_new_current` (`:402`), `snp_new_previous` (`:418`) | `__snp_select` (`:340`), `__snp_current_buffer` (`:398`) |
+| Fish | `snp_select_raw` (`:390`), `snp_select_expanded` (`:394`), `snp_new_current` (`:404`), `snp_new_previous` (`:420`) | `__snp_select` (`:342`), `__snp_current_buffer` (`:400`) |
 
 The four public names are identical across all three shells, so a user
 can bind the same key to `snp_select_raw` in bash, zsh, and fish.
 
 Each template ends with commented-out binding instructions:
 
-- bash (`:192-196`): `bind -x '"\C-o": snp_select_raw'` and friends, to be
+- bash (`:191-195`): `bind -x '"\C-o": snp_select_raw'` and friends, to be
   added to `.bashrc`;
-- zsh (`:324-328`): `bindkey '^O' snp_select_raw` and friends, to be
+- zsh (`:313-317`): `bindkey '^O' snp_select_raw` and friends, to be
   added to `.zshrc`;
-- fish (`:449-453`): `bind \co snp_select_raw` and friends, to be added
+- fish (`:432-436`): `bind \co snp_select_raw` and friends, to be added
   to `config.fish`.
 
 ## Flow / steps
@@ -110,24 +110,24 @@ cancelled selection and a racing symlink cannot redirect the write
 Creation adapters pass command text over **stdin** — never `eval`:
 
 - bash `snp_new_current`: `printf '%s' "$old_line" | command snp new --command-stdin "$@"`
-  (`:145`), restoring the buffer afterwards and propagating
+  (`src/commands/shell_cmd.rs:145`), restoring the buffer afterwards and propagating
   `${PIPESTATUS[1]}`.
 - bash `snp_new_previous`: `fc -ln -2 -2` (or `-1` when invoked as a
   `bind -x` widget) into a temp file, then `tail -c +3` to strip exactly
   the two formatter bytes `fc` prepends, then
-  `command snp new --command-stdin "$@" <"$tmp_file"` (`:152-190`). The
+  `command snp new --command-stdin "$@" <"$tmp_file"` (`src/commands/shell_cmd.rs:152-190`). The
   two-byte strip keeps Bash 3.2 and Bash 4+ output identical while
   preserving legitimate leading whitespace in continuation lines.
 - zsh `snp_new_current` / `snp_new_previous`: the same protocol against
-  `$BUFFER` / `$CURSOR` (`:266-322`), propagating `${pipestatus[2]}`.
+  `$BUFFER` / `$CURSOR` (`src/commands/shell_cmd.rs:266-322`), propagating `${pipestatus[2]}`.
 - fish `snp_new_current`: `printf '%s' "$current" | command snp new --command-stdin $argv`
-  (`:411`), restoring `commandline` and the cursor afterwards.
+  (`src/commands/shell_cmd.rs:413`), restoring `commandline` and the cursor afterwards.
 - fish `snp_new_previous`: `history search --max=2 --null` — two entries,
   because a normal function invocation is itself the newest history event
   while a widget sees the latest accepted command as item one
-  (`:424-439`).
+  (`src/commands/shell_cmd.rs:426-441`).
 
-Fish's `__snp_current_buffer` (`:398-400`) strips exactly the single
+Fish's `__snp_current_buffer` (`src/commands/shell_cmd.rs:398-402`) strips exactly the single
 newline terminator `commandline` adds, so a buffer-supplied trailing
 newline is preserved as data.
 
@@ -136,20 +136,20 @@ Every helper restores the prior buffer on any failure path.
 ## The shell-syntax validation used by `snp doctor`
 
 `snp doctor --check-shell <shell>` is implemented by `check_shell_init`
-(`src/commands/doctor_cmd.rs:1084-1225`):
+(`src/commands/doctor_cmd.rs:1070`):
 
 1. Map the shell name to `ShellType`; an unknown name produces a
    `compat.shell_init.<shell>.unknown` **Warning** diagnostic suggesting
-   bash, zsh, or fish (`:1089-1101`).
+   bash, zsh, or fish (`:1060-1072`).
 2. Generate the init code with the same `shell_cmd::generate_*` functions
-   the CLI uses (`:1104-1108`) — the doctor and the CLI can never
+   the CLI uses (`:1075-1079`) — the doctor and the CLI can never
    disagree about the text.
 3. Check that the shell is on `PATH` with `which <shell>`. If it is not,
    emit `compat.shell_init.<shell>.unavailable` — **Error** in `--strict`
-   mode, **Warning** otherwise — and stop (`:1110-1137`).
-4. Write the code to a `NamedTempFile` (`:1140-1166`; a temp-file failure
+   mode, **Warning** otherwise — and stop (`:1081-1106`).
+4. Write the code to a `NamedTempFile` (`:1125-1150`; a temp-file failure
    is a Warning diagnostic).
-5. Run the shell's syntax checker (`:1169-1182`):
+5. Run the shell's syntax checker (`:1137-1150`):
 
    | Shell | Command |
    |-------|---------|
@@ -158,7 +158,7 @@ Every helper restores the prior buffer on any failure path.
    | fish | `fish --no-execute <file>` |
 
 6. On success, emit `compat.shell_init.<shell>.ok` with severity **Info**
-   and the byte count of the generated code (`:1185-1193`); on failure,
+   and the byte count of the generated code (`:1153-1160`); on failure,
    a diagnostic carrying the shell's stderr.
 
 ## Mutation vs read-only
@@ -177,7 +177,7 @@ None. `snp shell init` never touches the global `RUNTIME`
 
 Startup policy: `Commands::Shell { .. }` uses
 `StartupRecoveryPolicy::SuppressConfiguration` with
-`StartupServices::Logging` (`src/main.rs:1019-1029`).
+`StartupServices::Logging` (`src/main.rs:1016-1026`).
 
 ## Auto-sync trigger
 
@@ -202,7 +202,7 @@ they cannot fail the `snp shell init` process.
 |------|------|
 | `src/commands/shell_cmd.rs` | `ShellIntegration`, `ShellType`, the three generators, `run` |
 | `src/main.rs:185-189`, `:228-236`, `:770-772` | Clap wiring and dispatch |
-| `src/commands/doctor_cmd.rs:1084-1225` | `check_shell_init` — the syntax validation |
+| `src/commands/doctor_cmd.rs:1070-1214` | `check_shell_init` — the syntax validation |
 | `src/commands/select_cmd.rs:61-123` | `snp select --output-file` — the lossless transport contract |
 | `src/commands/new_cmd.rs` | `snp new --command-stdin` — the stdin creation contract |
 

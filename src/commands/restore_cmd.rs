@@ -237,7 +237,6 @@ fn portable_destination_key(entry: &BackupManifestEntry) -> SnipResult<String> {
 /// and index/library consistency in a single phase. No transaction,
 /// lock, or live write may start before this succeeds.
 fn validate_manifest_contract(manifest: &BackupManifest) -> SnipResult<()> {
-    // 2. Validate schema
     if manifest.schema != SUPPORTED_BACKUP_SCHEMA {
         return Err(SnipError::runtime_error(
             "Unsupported backup schema",
@@ -245,7 +244,6 @@ fn validate_manifest_contract(manifest: &BackupManifest) -> SnipResult<()> {
         ));
     }
 
-    // 3. Validate layout
     if manifest.layout != SUPPORTED_BACKUP_LAYOUT {
         return Err(SnipError::runtime_error(
             "Unsupported backup layout",
@@ -253,7 +251,6 @@ fn validate_manifest_contract(manifest: &BackupManifest) -> SnipResult<()> {
         ));
     }
 
-    // 4. Validate entry kinds and required cardinality
     let mut index_count = 0u32;
     let mut usage_count = 0u32;
     let mut sync_count = 0u32;
@@ -286,12 +283,10 @@ fn validate_manifest_contract(manifest: &BackupManifest) -> SnipResult<()> {
         ));
     }
 
-    // 5. Canonicalize and validate paths (path traversal, Windows names, etc.)
     for entry in &manifest.files {
         validate_backup_path(&entry.path, entry.kind)?;
     }
 
-    // 6. Detect exact and portable destination collisions
     let mut seen_keys: std::collections::HashSet<String> = std::collections::HashSet::new();
     for entry in &manifest.files {
         let key = portable_destination_key(entry).map_err(|e| {
@@ -317,7 +312,6 @@ fn validate_manifest_contract(manifest: &BackupManifest) -> SnipResult<()> {
     // before any lock, transaction, or live write. This phase only
     // validates structural cardinality and destination uniqueness.
 
-    // 8. Validate entry size/hash field shape (structural — no artifact access)
     for entry in &manifest.files {
         if entry.sha256.len() != 64 {
             return Err(SnipError::runtime_error(
@@ -417,7 +411,6 @@ fn validate_manifest_semantics(
         .find(|e| e.kind == BackupEntryKind::Index);
 
     let Some(index_entry) = index_entry else {
-        // No index present — nothing to validate semantically.
         return Ok(());
     };
 
@@ -429,13 +422,11 @@ fn validate_manifest_semantics(
     let index: crate::library::LibraryConfig = toml::from_str(&index_content)
         .map_err(|e| SnipError::toml_error("parse index for semantic validation", e))?;
 
-    // Collect library filenames from the index.
     let mut seen_filenames: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut seen_normalized: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut primary_count = 0u32;
 
     for lib in &index.libraries {
-        // Reject duplicate exact filenames.
         if !seen_filenames.insert(lib.filename.clone()) {
             return Err(SnipError::runtime_error(
                 "Duplicate library in index",
@@ -446,7 +437,6 @@ fn validate_manifest_semantics(
             ));
         }
 
-        // Reject duplicate normalized/case-folded names.
         let normalized = lib.filename.to_lowercase();
         if !seen_normalized.insert(normalized.clone()) {
             return Err(SnipError::runtime_error(
@@ -458,13 +448,11 @@ fn validate_manifest_semantics(
             ));
         }
 
-        // Count primaries.
         if lib.is_primary {
             primary_count += 1;
         }
     }
 
-    // Reject more than one primary library.
     if primary_count > 1 {
         return Err(SnipError::runtime_error(
             "Multiple primary libraries in index",
@@ -475,11 +463,9 @@ fn validate_manifest_semantics(
         ));
     }
 
-    // Build a set of library filenames referenced by the index.
     let indexed_filenames: std::collections::HashSet<String> =
         index.libraries.iter().map(|l| l.filename.clone()).collect();
 
-    // Collect library filenames from the manifest.
     let manifest_library_filenames: std::collections::HashSet<String> = manifest
         .files
         .iter()
@@ -493,7 +479,6 @@ fn validate_manifest_semantics(
         })
         .collect();
 
-    // Reject index references without matching library artifacts.
     for lib in &index.libraries {
         if !manifest_library_filenames.contains(&lib.filename) {
             return Err(SnipError::runtime_error(
@@ -506,7 +491,6 @@ fn validate_manifest_semantics(
         }
     }
 
-    // For replace mode: every library artifact must be referenced by the index.
     if mode == RestoreMode::Replace {
         for lib_name in &manifest_library_filenames {
             if !indexed_filenames.contains(lib_name) {
@@ -521,7 +505,6 @@ fn validate_manifest_semantics(
         }
     }
 
-    // Reject path aliases that map to the same destination.
     let mut seen_destinations: std::collections::HashSet<String> = std::collections::HashSet::new();
     for entry in &manifest.files {
         if entry.kind == BackupEntryKind::Library {
@@ -568,7 +551,6 @@ fn validate_library_no_duplicate_ids(file_path: &Path, content: &str) -> SnipRes
 
 /// Load and validate the backup manifest from a backup directory.
 fn load_manifest(backup_dir: &Path) -> SnipResult<BackupManifest> {
-    // Try manifest.toml first, then manifest.json
     let toml_path = backup_dir.join("manifest.toml");
     let json_path = backup_dir.join("manifest.json");
 
@@ -644,21 +626,18 @@ fn validate_backup_path(path: &str, kind: BackupEntryKind) -> SnipResult<PathBuf
         ));
     }
 
-    // Reject absolute paths
     if path.starts_with('/') {
         return Err(SnipError::runtime_error(
             "Absolute path in backup manifest",
             Some(&format!("path={path}")),
         ));
     }
-    // Reject Windows drive letter paths (C:\, C:/, C:test.toml — any drive letter)
     if path.len() >= 2 && path.as_bytes()[0].is_ascii_alphabetic() && path.as_bytes()[1] == b':' {
         return Err(SnipError::runtime_error(
             "Absolute path in backup manifest",
             Some(&format!("path={path}")),
         ));
     }
-    // Reject UNC paths (\\server\share or //server/share)
     if (path.starts_with("\\\\") || path.starts_with("//")) && path.len() > 2 {
         return Err(SnipError::runtime_error(
             "UNC path in backup manifest",
@@ -683,7 +662,6 @@ fn validate_backup_path(path: &str, kind: BackupEntryKind) -> SnipResult<PathBuf
                 ));
             }
             Component::Normal(name) => {
-                // Reject reserved Windows device names (case-insensitive)
                 if let Some(name_str) = name.to_str() {
                     let stem = name_str
                         .split('.')
@@ -852,7 +830,6 @@ fn compute_library_intended_bytes(
     let dst = config_libraries_dir.join(format!("{}.toml", library_name));
 
     if dst.exists() && mode == RestoreMode::Merge {
-        // For merge, check if content differs
         let existing = fs::read_to_string(&dst)
             .map_err(|e| SnipError::io_error("read existing library", dst.clone(), e))?;
         let incoming = String::from_utf8(backup_bytes.to_vec()).map_err(|e| {
@@ -922,7 +899,6 @@ fn compute_library_intended_bytes(
             .into_bytes();
         Ok(Some(bytes))
     } else {
-        // Replace or first-time create
         if dst.exists() {
             report.conflicts.push(RestoreConflict {
                 library: library_name.to_string(),
@@ -974,7 +950,6 @@ fn install_library_file(
     };
     atomic_replace(&dst, &bytes, &opts)?;
 
-    // Apply destination permission policy.
     dest_class.apply_permissions(&dst, original_metadata)?;
 
     // Verify the installed destination from the live file. Propagate I/O
@@ -1001,7 +976,6 @@ fn install_library_file(
         ));
     }
 
-    // Verify metadata after installation.
     crate::transaction::verify_metadata(&dst, original_metadata)?;
     dest_class.verify_permissions(&dst, original_metadata)?;
 
@@ -1018,7 +992,6 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
         ));
     }
 
-    // 1. Load and validate manifest
     let manifest = load_manifest(&backup)?;
 
     // 2. Validate manifest contract (schema, layout, cardinality,
@@ -1027,16 +1000,13 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
     //    this succeeds.
     validate_manifest_contract(&manifest)?;
 
-    // 3. Validate all paths in manifest (path traversal prevention)
     for entry in &manifest.files {
         validate_backup_path(&entry.path, entry.kind)?;
     }
 
-    // 4. Validate source artifact sizes and types
     for entry in &manifest.files {
         let file_path = resolve_backup_path(&backup, entry);
 
-        // Verify file exists
         if !file_path.exists() {
             return Err(SnipError::runtime_error(
                 "Backup file missing",
@@ -1048,7 +1018,6 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
             ));
         }
 
-        // Reject symlinks using symlink_metadata (does not follow)
         let meta = fs::symlink_metadata(&file_path).map_err(|e| {
             SnipError::io_error("stat backup source artifact", file_path.clone(), e)
         })?;
@@ -1072,7 +1041,6 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
             ));
         }
 
-        // Reject oversized files before allocation
         if meta.len() > MAX_RESTORE_SOURCE_SIZE {
             return Err(SnipError::runtime_error(
                 "Backup source exceeds maximum size",
@@ -1085,7 +1053,6 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
             ));
         }
 
-        // Manifest-declared size must match actual size
         if entry.size != meta.len() {
             return Err(SnipError::runtime_error(
                 "Manifest size mismatch",
@@ -1113,9 +1080,7 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
         }
     }
 
-    // 5. Verify checksums
     for entry in &manifest.files {
-        // Resolve path relative to backup directory
         let file_path = resolve_backup_path(&backup, entry);
 
         if !verify_checksum(&file_path, &entry.sha256)? {
@@ -1150,7 +1115,6 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
         pre_restore_backup: None,
     };
 
-    // 5. Dry run: display planned actions (no writes, no transaction)
     if mode == RestoreMode::DryRun {
         if json {
             let dry_report = serde_json::json!({
@@ -1208,7 +1172,6 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
     let _local_lock = crate::local_data::acquire_local_data_lock(&transaction_dir)?;
     let _lock = crate::transaction::acquire_transaction_lock(&transaction_dir, "restore")?;
 
-    // Collect affected files for the transaction
     let mut affected_files: Vec<PathBuf> = Vec::new();
     for entry in &manifest.files {
         let dst = match entry.kind {
@@ -1260,7 +1223,6 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
 
     let mut journal_with_backups = journal.clone();
     for (i, staged) in journal_with_backups.staged_files.iter_mut().enumerate() {
-        // Create backup for existing files (for rollback).
         if staged.original_path.exists() {
             let backup_path = backup_dir_base.join(format!("{i}.bak"));
             crate::transaction::copy_sync_verify(&staged.original_path, &backup_path)?;
@@ -1273,11 +1235,9 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
         // this content to the live destination.
         let intended_bytes = match staged.action {
             crate::transaction::StagedAction::Delete => {
-                // No staged content for delete — the file will be removed.
                 continue;
             }
             crate::transaction::StagedAction::NoOp => {
-                // No change needed — skip staging.
                 continue;
             }
             crate::transaction::StagedAction::Replace
@@ -1367,7 +1327,6 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
     // have been written.
     crate::transaction::advance_to_committing(&transaction_dir, &mut journal_with_backups, 0)?;
 
-    // Execute the restore within a transaction boundary; roll back on any failure.
     let restore_result: SnipResult<()> = (|| {
         // 6. For replace mode, create pre-restore backup of config
         if mode == RestoreMode::Replace
@@ -1393,11 +1352,8 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
             let staged = &journal_with_backups.staged_files[position];
 
             match staged.action {
-                crate::transaction::StagedAction::NoOp => {
-                    // No change needed — skip.
-                }
+                crate::transaction::StagedAction::NoOp => {}
                 crate::transaction::StagedAction::Delete => {
-                    // Remove the destination.
                     if staged.original_path.exists() {
                         fs::remove_file(&staged.original_path).map_err(|e| {
                             SnipError::io_error(
@@ -1407,7 +1363,6 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
                             )
                         })?;
                     }
-                    // Verify absence.
                     if staged.original_path.exists() {
                         return Err(SnipError::runtime_error(
                             "Commit verification failed",
@@ -1470,7 +1425,6 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
                                 }
                             };
                             atomic_replace(&dst, &bytes, &opts)?;
-                            // Only restore metadata for existing files (non-NewPrivate).
                             // NewPrivate files get 0o600 from SensitiveConfig; restoring
                             // metadata would overwrite that with the default 0o644.
                             if !matches!(dest_class, DestinationClass::NewPrivate) {
@@ -1533,7 +1487,6 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
                                 }
                             };
                             atomic_replace(&dst, &bytes, &opts)?;
-                            // Only restore metadata for existing files (non-NewPrivate).
                             if !matches!(dest_class, DestinationClass::NewPrivate) {
                                 crate::transaction::apply_original_metadata(
                                     &dst,
@@ -1664,7 +1617,6 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
         crate::test_failpoints::failpoints::RESTORE_AFTER_ALL_INSTALLS,
     );
 
-    // On failure, roll back the transaction to restore original files.
     if let Err(ref e) = restore_result {
         eprintln!("Restore failed, rolling back: {e}");
         if let Err(rb_err) =
@@ -1675,28 +1627,16 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
         return restore_result;
     }
 
-    // 12. Commit-to-pending finalization: use CommittedLocal state to
-    // eliminate the crash window between committed local content and
-    // durable pending intent.
-    //
-    // Protocol (per plan):
-    // 1. Persist CommittedLocal { pending: NotRecorded } — marks
-    //    destinations as committed but pending not yet recorded.
-    // 2. Call ensure_pending_for_transaction — idempotently records
-    //    the pending marker in the canonical sync_state_dir.
-    // 3. Persist CommittedLocal { pending: Recorded(g) | CoveredByExisting(g) } —
-    //    confirms the pending marker is durably written.
-    // 4. Clean up transaction artifacts.
-    //
-    // The pending marker is written to the canonical sync_state_dir (NOT
-    // the transaction_dir), and uses the idempotent ensure_pending_for_transaction
-    // API so that one successful restore produces exactly one pending
-    // generation across crashes and retries.
+    // Commit-to-pending finalization: the CommittedLocal state closes the
+    // crash window between committed local content and durable pending
+    // intent. The pending marker is written to the canonical sync_state_dir
+    // (NOT the transaction_dir) through the idempotent
+    // ensure_pending_for_transaction API, so one successful restore produces
+    // exactly one pending generation across crashes and retries.
     if report.files_restored > 0 {
-        // Step 1: Persist CommittedLocal with pending: NotRecorded.
-        // This marks the transaction as committed locally. A crash here
-        // is recoverable: the gate will see CommittedLocal and clean up
-        // without creating a pending generation.
+        // Mark the transaction committed locally with no pending generation
+        // recorded yet. A crash here is recoverable: the gate sees
+        // CommittedLocal and cleans up without creating a pending generation.
         crate::transaction::advance_to_committed_local(
             &transaction_dir,
             &mut journal_with_backups,
@@ -1709,11 +1649,9 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
             crate::test_failpoints::failpoints::RESTORE_AFTER_COMMITTED_LOCAL_BEFORE_PENDING,
         );
 
-        // Step 2: Idempotently record pending generation associated with
-        // this transaction. If a pending marker already exists for this
-        // transaction (e.g. from a crash recovery), it is reused without
-        // incrementing. The pending marker is written to sync_state_dir,
-        // the canonical config directory.
+        // Idempotently record the pending generation for this transaction.
+        // A marker that already exists for this transaction (e.g. from crash
+        // recovery) is reused without incrementing.
         let pending_result = crate::auto_sync::pending::ensure_pending_for_transaction(
             &sync_state_dir,
             &journal.id,
@@ -1758,8 +1696,6 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
             crate::test_failpoints::failpoints::RESTORE_AFTER_PENDING_BEFORE_JOURNAL_UPDATE,
         );
 
-        // Step 3: Persist CommittedLocal with the finalized pending state.
-        // This confirms the pending marker is durably written.
         crate::transaction::advance_to_committed_local(
             &transaction_dir,
             &mut journal_with_backups,
@@ -1773,7 +1709,6 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
             crate::test_failpoints::failpoints::RESTORE_AFTER_JOURNAL_PENDING_BEFORE_CLEANUP,
         );
 
-        // Step 4: Clean up: remove journal and backups.
         crate::transaction::commit_transaction(&transaction_dir, &journal_with_backups)?;
 
         // Schedule worker after durable pending intent.
@@ -1792,11 +1727,9 @@ pub fn run(backup: PathBuf, mode: RestoreMode, json: bool) -> SnipResult<()> {
             tracing::warn!(%error, "restore auto-sync scheduling failed; pending work preserved");
         }
     } else {
-        // No files restored — just commit the transaction.
         crate::transaction::commit_transaction(&transaction_dir, &journal_with_backups)?;
     }
 
-    // 14. Output report
     if json {
         let report_json = serde_json::to_string_pretty(&report).map_err(|e| {
             SnipError::runtime_error("serialize restore report", Some(&e.to_string()))
@@ -2234,7 +2167,7 @@ is_primary = true
         assert!(msg.contains("No manifest found"));
     }
 
-    // === Path validation tests (Workstream C) ===
+    // === Path validation tests ===
 
     #[test]
     fn test_validate_rejects_empty_path() {
@@ -2400,7 +2333,7 @@ is_primary = true
         assert!(result.is_ok());
     }
 
-    // === Transaction dry-run test (Workstream D) ===
+    // === Transaction dry-run test ===
 
     #[test]
     fn test_dry_run_performs_zero_writes() {
@@ -2462,7 +2395,7 @@ is_primary = true
         );
     }
 
-    // === Manifest contract validation tests (Workstream I) ===
+    // === Manifest contract validation tests ===
 
     /// Shared builder: creates a valid manifest with real sizes and SHA-256 values.
     /// Tests modify the returned manifest to inject a single targeted fault.

@@ -4,6 +4,10 @@ This guide covers the parts of `snp` that are easy to outgrow from the
 [README](../README.md): libraries, TOML compatibility, themes, synchronization,
 and automation.
 
+Most commands also answer to a short form — `snp l` for `snp list`, `snp c` for
+`snp clip`, `snp y c` for `snp sync config`. See
+[Command Overview](COMMANDS.md#everyday-commands) for the full table.
+
 ## Contents
 
 - [Libraries](#libraries)
@@ -14,6 +18,7 @@ and automation.
 - [Themes](#themes)
 - [Sync](#sync)
 - [Syncing one account across environments](#syncing-one-account-across-environments)
+- [Auto-sync](#auto-sync)
 - [Premade libraries](#premade-libraries)
 - [Sorting and ranking](#sorting-and-ranking)
 - [Variables](#variables)
@@ -916,13 +921,13 @@ PID paths.
 
 ### Local state commands
 
-| Command | Purpose |
-| --- | --- |
-| `snp status` | Show library counts, sync state, pending auto-sync work, and the log directory (`--json`, `--sync-only`) |
-| `snp validate` | Read-only validation of every library (`--library <name>`, `--strict`, `--json`) |
-| `snp backup` | Write a checksummed snapshot of the libraries and `libraries.toml` (`--output`, `--include-usage`, `--include-sync-state`, `--json`) |
-| `snp restore <BACKUP_DIR>` | Restore a snapshot (`--mode merge\|replace\|dry-run`, `--json`) |
-| `snp repair` | Inspect and repair config, library, and interrupted-transaction state (`--dry-run`, `--apply`, `--library`, `--json`) |
+| Command | Short | Purpose |
+| --- | --- | --- |
+| `snp status` | — | Show library counts, sync state, pending auto-sync work, and the log directory (`--json`, `--sync-only`) |
+| `snp validate` | `snp val` | Read-only validation of every library (`--library <name>`, `--strict`, `--json`) |
+| `snp backup` | — | Write a checksummed snapshot of the libraries and `libraries.toml` (`--output`, `--include-usage`, `--include-sync-state`, `--json`) |
+| `snp restore <BACKUP_DIR>` | — | Restore a snapshot (`--mode merge\|replace\|dry-run`, `--json`) |
+| `snp repair` | `snp rp` | Inspect and repair config, library, and interrupted-transaction state (`--dry-run`, `--apply`, `--library`, `--json`) |
 
 `snp status` is read-only and never starts a sync, so it is safe to run at
 any time. `snp validate` only reports findings and never writes.
@@ -948,6 +953,10 @@ passed. It creates a backup before applying safe repairs. Findings are labelled
 `[auto]` when they can be fixed mechanically or `[manual]` when they need an
 operator decision. Manual findings are reported with a `Fix:` line and are
 never applied automatically.
+
+If both `--dry-run` and `--apply` are passed, `--dry-run` wins: a dry run is
+classified read-only, so it never writes, takes no backup, and applies no
+repair.
 
 Exit codes follow the findings:
 

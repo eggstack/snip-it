@@ -100,7 +100,7 @@ enables the in-process server helpers (it is enabled unconditionally for the
 | Target | Proves | Class | Feature |
 |--------|--------|-------|---------|
 | `integration.rs` | The broad CLI surface: version, keybindings, library management, `list` in JSON/CSV/text, `new --from-file`/`--editor`, cron, completions, `doctor`, `select`, sort/ranking | parallel | — |
-| `cli_surface_compat.rs` | Plan 008: `snp <cmd>` and `snp data <cmd>` share one argument schema, dispatch to the same implementation, and return the same exit codes and equivalent machine-readable output | parallel | — |
+| `cli_surface_compat.rs` | `snp <cmd>` and `snp data <cmd>` share one argument schema, dispatch to the same implementation, and return the same exit codes and equivalent machine-readable output | parallel | — |
 | `local_contracts.rs` | Local-only CLI commands, help output, and the golden TOML corpus | parallel | — |
 | `output_contracts.rs` | Byte-level output assertions, exact operation tests, variable-assignment expansion | parallel | — |
 | `schema.rs` | JSON and CSV output surfaces stay additive and parseable (inline expected values, no snapshot tool) | parallel | — |
@@ -117,12 +117,12 @@ enables the in-process server helpers (it is enabled unconditionally for the
 | Target | Proves | Class | Feature |
 |--------|--------|-------|---------|
 | `selector_integration.rs` | `snp get` / `snp list` selector resolution against a real library file | parallel | — |
-| `selector_search_parity.rs` | Plan 011: the CLI core and the MCP read path share one selector/search contract — the same fixture library yields equivalent identities and ordering (see [.skills/selector-and-search-parity.md](../.skills/selector-and-search-parity.md)) | parallel | — |
+| `selector_search_parity.rs` | the CLI core and the MCP read path share one selector/search contract — the same fixture library yields equivalent identities and ordering (see [.skills/selector-and-search-parity.md](../.skills/selector-and-search-parity.md)) | parallel | — |
 | `identity_contract.rs` | Stable snippet and library identity across the full lifecycle (deterministic `legacy-<sha256>` ids, `docs/IDENTITY_CONTRACT.md`) | parallel | `test-support` |
 | `mcp_integration.rs` | End-to-end coverage of the local stdio MCP server (read-only, non-executing) | parallel | — |
-| `readonly_library_resolution.rs` | Plan 009: legacy single-file, primary, named, and `all` scopes resolve through one side-effect-free path; read-only CLI/MCP calls create no files; `doctor`/`validate` (and `validate`/`repair`) classify the same missing-primary state consistently | parallel | — |
+| `readonly_library_resolution.rs` | legacy single-file, primary, named, and `all` scopes resolve through one side-effect-free path; read-only CLI/MCP calls create no files; `doctor`/`validate` (and `validate`/`repair`) classify the same missing-primary state consistently | parallel | — |
 | `readonly_no_recovery.rs` | Read-only commands (status, get, list, validate, backup, doctor, `search --help`, `library list`, `library show`, `restore --dry-run`) cannot trigger startup recovery, spawn detached workers, or initiate network work | parallel | — |
-| `public_api_smoke.rs` | Plan 010: every import in the "Supported types and functions" table of `src/lib.rs` still resolves after the module-boundary decomposition; behavior is covered by the owning modules' tests | parallel | — |
+| `public_api_smoke.rs` | every import in the "Supported types and functions" table of `src/lib.rs` still resolves after the module-boundary decomposition; behavior is covered by the owning modules' tests | parallel | — |
 | `security.rs` | Release 4D sentinel values prove untrusted metadata does not leak or execute | parallel | — |
 | `scale.rs` | Deterministic large-collection fixtures measure bounded algorithmic behavior without fragile wall-clock assertions | parallel | — |
 
@@ -484,7 +484,7 @@ This is the single most important isolation fact in the suite.
 
 Unit tests run **in the same process** as each other, in parallel threads.
 `save_library` derives its transaction-gate and local-data-lock paths from
-the **config directory** (`src/library/persistence.rs:264-265`):
+the **config directory** (`src/library/persistence.rs:263-264`):
 
 ```rust
 // src/library/persistence.rs:264-265
@@ -544,7 +544,7 @@ impl Drop for ScopedConfigDir {
 }
 ```
 
-`get_config_dir()` consults the override first (`src/utils/config.rs:64-67`).
+`get_config_dir()` consults the override first (`src/utils/config.rs:63-82`).
 `Drop` restores the previous value — including on assertion panic — so a
 failing test cannot leak the redirect into the tests running beside it.
 Nested overrides unwind LIFO.
@@ -554,7 +554,7 @@ The type is re-exported from the crate root as `snip_it::ScopedConfigDir`
 `#[doc(hidden)]` — so an integration test can reach it, but only when the
 `test-support` feature is enabled.
 
-**Usage pattern** (from `src/commands/run_cmd.rs:431-441`):
+**Usage pattern** (from `src/commands/run_cmd.rs:430-440`):
 
 ```rust
 /// `run_exact` writes an audit-log entry and a usage counter, both of
@@ -570,7 +570,7 @@ fn isolated_config_dir() -> (tempfile::TempDir, crate::utils::config::ScopedConf
 }
 ```
 
-The same pattern appears in `src/logging.rs:617-626` for the audit-log test.
+The same pattern appears in `src/logging.rs:616-625` for the audit-log test.
 
 The canonical example is the `TestDir` helper in the library unit tests —
 this is the helper that fixed the failing serialization-matrix test:
@@ -618,7 +618,7 @@ going through the OS keychain. **Never remove it** — the keychain is a real
 system store and tests must not touch it.
 
 `TestEnvironment` additionally writes a credential file and points
-`SNP_TEST_CREDENTIAL_FILE` at it (`environment.rs:59-64`, `:258-260`) so the
+`SNP_TEST_CREDENTIAL_FILE` at it (`environment.rs:63-68`, `:63-65`) so the
 parent *and* the detached worker resolve the same real key rather than
 `@keychain`.
 
@@ -741,7 +741,7 @@ Under `test-support`:
   barrier logic (`src/test_failpoints.rs:20-26`, `:38-48`, `:63-89`).
 - `src/auto_sync/test_events.rs` compiles real event emission
   (`src/auto_sync/test_events.rs:15-33`).
-- `src/lib.rs:65-69` re-exports the `transaction` module publicly so
+- `src/lib.rs:74-80` re-exports the `transaction` module publicly so
   integration tests can call the recovery API:
 
 ```rust
@@ -767,9 +767,9 @@ variable name is absent from a production binary:
 | `SNP_TEST_FAILPOINT` | `src/test_failpoints.rs:20-26` | `pub fn maybe_failpoint(_name) {}` (`:29-31`) |
 | `SNP_TEST_INJECT_ERROR` | `src/test_failpoints.rs:38-48` | `Ok(())` (`:51-56`) |
 | `SNP_TEST_MUTATION_BARRIER_DIR` | `src/test_failpoints.rs:63-89` | empty body (`:92-95`) |
-| `SNP_SKIP_WORKER_SPAWN` | `src/auto_sync/schedule.rs:195-198` | `false` (`:201-205`) |
+| `SNP_SKIP_WORKER_SPAWN` | `src/auto_sync/schedule.rs:193-196` | `false` (`:199-203`) |
 | `SNP_TEST_EVENTS_DIR` | `src/auto_sync/test_events.rs:30-33` | `false` / `None` (`:36-40`, `:50-54`) |
-| `SNP_ALLOW_DIR_FSYNC_FAILURE` | `src/utils/atomic.rs:217-220` | `false` (`:223-226`) |
+| `SNP_ALLOW_DIR_FSYNC_FAILURE` | `src/utils/atomic.rs:207-210` | `false` (`:207-210`) |
 | `SNP_ALLOW_PLAINTEXT_API_KEY` | `src/config/sync_settings.rs:256-259`, `:302-317`, `:372-375` | keychain path only |
 | `SNP_TEST_CREDENTIAL_FILE` | `src/config/sync_settings.rs:250-253`, `:280-301`, `:366-369` | keychain path only |
 
@@ -1000,7 +1000,7 @@ The mechanics:
 
 1. A **drain thread** reads the master pty fd with `libc::poll` +
    `libc::read` on a non-blocking fd and appends into the shared
-   `PtyOutput` (`tests/pty_integration.rs:99-127`, spawned at `:206-217`).
+   `PtyOutput` (`tests/pty_integration.rs:38-92`, spawned at `:38-92`).
 2. `wait_for_pty_ready` polls the shared buffer length every 20 ms.
 3. **New bytes** reset the quiet timer — the screen is still changing.
 4. **No new bytes for `settle`** → the child has painted and settled → send
@@ -1139,11 +1139,11 @@ The barrier protocol, driven by the test:
 | `SNP_TEST_FAILPOINT` | `tests/restore_crash_failpoints.rs:174`, `tests/cleanup_crash_failpoints.rs:94`, `tests/destination_permissions.rs:283` |
 | `SNP_TEST_INJECT_ERROR` | `tests/repair_transactions.rs:812`, `tests/restore_crash_failpoints.rs:523`, `:707` |
 | `SNP_TEST_MUTATION_BARRIER_DIR` | `tests/local_data_lock_barriers.rs:211`, `tests/repair_transactions.rs:1173` |
-| `SNP_SKIP_WORKER_SPAWN` | `tests/edit_mutation_notify.rs:50`, `:268`; production no-op at `src/auto_sync/schedule.rs:189-198` |
+| `SNP_SKIP_WORKER_SPAWN` | `tests/edit_mutation_notify.rs:50`, `:268`; production no-op at `src/auto_sync/schedule.rs:187-196` |
 | `SNP_TEST_EVENTS_DIR` | `src/auto_sync/test_events.rs:32`, `:45` |
-| `SNP_ALLOW_DIR_FSYNC_FAILURE` | `src/utils/atomic.rs:219`; exercised by `scripts/ci/test-production-seams.sh:150-170` |
+| `SNP_ALLOW_DIR_FSYNC_FAILURE` | `src/utils/atomic.rs:207`; exercised by `scripts/ci/test-production-seams.sh:150-170` |
 | `SNP_ALLOW_PLAINTEXT_API_KEY` | `tests/support/mod.rs:14`, `tests/support/environment.rs:49` (see [Credentials](#credentials)) |
-| `SNP_TEST_CREDENTIAL_FILE` | `tests/support/environment.rs:63`, `:259`; `tests/restore_crash_failpoints.rs:175`, `:525`, `:709`; `tests/cleanup_crash_failpoints.rs:95` |
+| `SNP_TEST_CREDENTIAL_FILE` | `tests/support/environment.rs:63`, `:63`; `tests/restore_crash_failpoints.rs:175`, `:525`, `:709`; `tests/cleanup_crash_failpoints.rs:95` |
 
 ---
 
@@ -1226,7 +1226,7 @@ eggfetch-core = { version = "=0.4.0", default-features = false, features = [
 
 Three further tests pin the split:
 
-- `snp_updater_does_not_shell_out_to_curl` (`tests/architecture.rs:172-193`) —
+- `snp_updater_does_not_shell_out_to_curl` (`tests/architecture.rs:173-193`) —
   `src/update.rs` must not contain `"curl"` or `curl_protocol`. The
   `snip-sync/src/update.rs` curl adapter is intentionally *not* scanned: it
   is a measured footprint tradeoff (see [update.md](update.md)).
@@ -1258,11 +1258,11 @@ security headers without updating this target.
 
 | Test | Line in `snip_sync_lifetime.rs` | Proves |
 |------|------|--------|
-| `server_remains_healthy_beyond_30_seconds` | `:215-217` | The server survives past the 30 s total-connection-lifetime boundary. **Marked `#[ignore = "runs for 35+ seconds; invoke explicitly with --ignored"]`** — invoked by `release-check.sh:163` |
-| `http_health_head_metrics_disabled_and_fallback_contract` | `:251-252` | `HEAD /health`, the metrics-disabled path, and the fallback registry |
-| `http_metrics_auth_and_cors_preflight_contract` | `:357-358` | Basic auth on `/metrics`, the CORS preflight, and the `WWW-Authenticate` challenge |
-| `http_allow_all_cors_is_available_for_loopback_server` | `:441-442` | `Access-Control-Allow-Origin: *` for the loopback server |
-| `server_exits_cleanly_on_signal` | `:797-799` | SIGTERM shutdown. **Marked `#[ignore = "runs for 10+ seconds; invoke explicitly with --ignored"]`** — also invoked by `release-check.sh:163` |
+| `server_remains_healthy_beyond_30_seconds` | `:240-272` | The server survives past the 30 s total-connection-lifetime boundary. **Marked `#[ignore = "runs for 35+ seconds; invoke explicitly with --ignored"]`** — invoked by `release-check.sh:163` |
+| `http_health_head_metrics_disabled_and_fallback_contract` | `:tests/snip_sync_lifetime.rs:275-378` | `HEAD /health`, the metrics-disabled path, and the fallback registry |
+| `http_metrics_auth_and_cors_preflight_contract` | `:tests/snip_sync_lifetime.rs:381-462` | Basic auth on `/metrics`, the CORS preflight, and the `WWW-Authenticate` challenge |
+| `http_allow_all_cors_is_available_for_loopback_server` | `:tests/snip_sync_lifetime.rs:532-573` | `Access-Control-Allow-Origin: *` for the loopback server |
+| `server_exits_cleanly_on_signal` | `:tests/snip_sync_lifetime.rs:889-930` | SIGTERM shutdown. **Marked `#[ignore = "runs for 10+ seconds; invoke explicitly with --ignored"]`** — also invoked by `tests/snip_sync_lifetime.rs:889` |
 
 The file holds eight `#[test]` functions in total; the table above lists the
 wire-contract ones. Both `#[ignore]`d tests are executed by the
@@ -1296,7 +1296,7 @@ The target provides reusable helpers that other work should reuse rather than
 re-derive: `response_headers`, `header_value`, `header_tokens`,
 `response_body`, `assert_security_headers_present`,
 `assert_no_security_headers`, `assert_vary_origin`, `assert_no_vary`, and
-`assert_empty_fallback` (`tests/snip_sync_lifetime.rs:485-589`).
+`assert_empty_fallback` (`tests/snip_sync_lifetime.rs:666-679`).
 
 ---
 
@@ -1312,7 +1312,7 @@ Three targets dig deeper than anything CI runs.
 
 **`transaction_crash_recovery.rs`** is the only one wired into a script. It
 runs in the **release profile** — the release binary's optimizer and
-`panic = "abort"` profile (`Cargo.toml:159-164`) can expose timing and
+`panic = "abort"` profile (`Cargo.toml:189-194`) can expose timing and
 teardown behavior that a debug build does not.
 
 **`cleanup_crash_failpoints.rs` and `restore_crash_failpoints.rs` are
@@ -1485,8 +1485,8 @@ See [Production Seam Proof](#production-seam-proof).
 - **`tests/identity_contract.rs` now isolates the config directory.** *(Fixed.)*
   It calls `save_library` in-process, which runs the
   mutation gate and acquires the local-data lock — both derived from the
-  **config directory** (`src/library/persistence.rs:264-265` →
-  `src/utils/config.rs:227-232` → `src/local_data.rs:398-400`). It
+  **config directory** (`src/library/persistence.rs:263-264` →
+  `src/utils/config.rs:225-230` → `src/local_data.rs:201-202`). It
   previously set neither `XDG_CONFIG_HOME` nor a `ScopedConfigDir`, so the
   gate and the lock resolved against the developer's real `~/.config/snp/`:
   the library file was written inside a `TempDir`, but the gate could refuse

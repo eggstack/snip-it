@@ -964,7 +964,6 @@ struct CommandBehavior {
 
 fn command_behavior(cmd: Option<&Commands>) -> CommandBehavior {
     let (recovery, services) = match cmd {
-        // ── Read-only commands ──────────────────────────────────────
         Some(
             Commands::Version
             | Commands::List(_)
@@ -982,7 +981,6 @@ fn command_behavior(cmd: Option<&Commands>) -> CommandBehavior {
             StartupServices::Minimal,
         ),
 
-        // ── Dry-run / read-only modes of otherwise-mutating commands ─
         Some(Commands::Restore(args))
             if args.mode == commands::restore_cmd::RestoreMode::DryRun =>
         {
@@ -1002,7 +1000,6 @@ fn command_behavior(cmd: Option<&Commands>) -> CommandBehavior {
             StartupServices::Minimal,
         ),
 
-        // ── Data subcommand group ───────────────────────────────────
         Some(Commands::Data { command }) => match command {
             DataCommands::Validate(_) | DataCommands::Status(_) | DataCommands::Backup(_) => (
                 StartupRecoveryPolicy::SuppressReadOnly,
@@ -1026,7 +1023,6 @@ fn command_behavior(cmd: Option<&Commands>) -> CommandBehavior {
             | DataCommands::Organize(_) => (StartupRecoveryPolicy::Allow, StartupServices::Logging),
         },
 
-        // ── Mutation commands: allow recovery, full logging+audit ───
         Some(
             Commands::New(_)
             | Commands::Run(_)
@@ -1047,7 +1043,6 @@ fn command_behavior(cmd: Option<&Commands>) -> CommandBehavior {
             },
         ) => (StartupRecoveryPolicy::Allow, StartupServices::Logging),
 
-        // ── Explicit sync commands: suppress recovery, logging only ──
         Some(
             Commands::Sync { .. }
             | Commands::Cron(_)
@@ -1058,13 +1053,11 @@ fn command_behavior(cmd: Option<&Commands>) -> CommandBehavior {
             StartupServices::Logging,
         ),
 
-        // ── Internal worker subprocess ──────────────────────────────
         Some(Commands::AutoSyncWorker { .. }) => (
             StartupRecoveryPolicy::SuppressInternal,
             StartupServices::Logging,
         ),
 
-        // ── Config/setup commands ───────────────────────────────────
         Some(
             Commands::Update { .. }
             | Commands::SelfReplace { .. }
@@ -1077,7 +1070,6 @@ fn command_behavior(cmd: Option<&Commands>) -> CommandBehavior {
             StartupServices::Logging,
         ),
 
-        // ── No subcommand (default TUI) ─────────────────────────────
         None => (StartupRecoveryPolicy::Allow, StartupServices::Logging),
     };
     CommandBehavior { recovery, services }

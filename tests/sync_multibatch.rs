@@ -251,7 +251,7 @@ async fn test_partial_failure_convergence() {
     let db_path = tmp.path().join("test.db");
     let db_path_str = db_path.to_str().unwrap();
 
-    // Phase 1: Start server with push_fail_after=2 (fail on 2nd push batch).
+    // Start server with push_fail_after=2 (fail on 2nd push batch).
     let service = build_file_service(db_path_str).await;
     service
         .push_fail_after
@@ -289,7 +289,7 @@ async fn test_partial_failure_convergence() {
         "first sync should fail due to push failure injection"
     );
 
-    // Phase 2: The server retained partial state. Verify the DB has
+    // The server retained partial state. Verify the DB has
     // more than zero and fewer than all expected snippets.
     {
         let db = snip_sync::db::Database::connect(db_path_str, 1)
@@ -317,7 +317,7 @@ async fn test_partial_failure_convergence() {
         );
     }
 
-    // Phase 3: Stop the server, restart with push failure disabled.
+    // Stop the server, restart with push failure disabled.
     server_task.abort();
     let _ = tokio::time::timeout(std::time::Duration::from_secs(2), server_task).await;
 
@@ -351,7 +351,7 @@ async fn test_partial_failure_convergence() {
         MULTI_BATCH_COUNT
     );
 
-    // Phase 4: Verify idempotent convergence with a second retry.
+    // Verify idempotent convergence with a second retry.
     let mut client3 = build_sync_client(&server_url2, &api_key).await;
     let response2 = client3
         .sync_encrypted_with_ceiling(snippets, 0, "", TEST_BYTE_CEILING)
@@ -368,7 +368,7 @@ async fn test_partial_failure_convergence() {
         MULTI_BATCH_COUNT
     );
 
-    // Phase 5: Verify the database has exactly one row per expected ID.
+    // Verify the database has exactly one row per expected ID.
     {
         let db = snip_sync::db::Database::connect(db_path_str, 1)
             .await

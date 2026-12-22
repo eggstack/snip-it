@@ -30,7 +30,7 @@ pub fn get_config_dir() -> PathBuf
 // src/utils/config.rs:91-116
 pub fn ensure_config_dir() -> std::io::Result<PathBuf>
 
-// src/utils/config.rs:212-232
+// src/utils/config.rs:210-230
 pub fn get_config_path(filename: &str) -> PathBuf
 pub fn get_snippets_path() -> PathBuf       // snippets.toml (legacy single-file)
 pub fn get_sync_config_path() -> PathBuf    // sync.toml
@@ -52,7 +52,7 @@ function warns and falls back to `.` (the current directory).
 
 `ensure_config_dir()` creates the directory if missing and tightens it to
 `0o700` on Unix (it also tightens an existing directory whose mode has group
-or world bits, `src/utils/config.rs:94-105`).
+or world bits, `src/utils/config.rs:94-104`).
 
 ### Directory Layout
 
@@ -74,20 +74,20 @@ or world bits, `src/utils/config.rs:94-105`).
 ```
 
 `libraries/`, `premade/`, `libraries.toml` come from
-`src/library/manager.rs:51-53`; `.transaction/` from
-`src/library/manager.rs:754` and `src/local_data.rs:398-400`; `backups/` from
-`src/library/persistence.rs:394` and `src/commands/backup_cmd.rs:58`;
-`logs/` from `src/logging.rs:72`; `audit.log` from `src/logging.rs:380-384`.
+`src/library/manager.rs:50-52`; `.transaction/` from
+`src/library/manager.rs:774` and `src/local_data.rs:201`; `backups/` from
+`src/library/persistence.rs:393` and `src/commands/backup_cmd.rs:58`;
+`logs/` from `src/logging.rs:72`; `audit.log` from `src/logging.rs:379-383`.
 
 `logs/` and `audit.log` are created lazily; `snp version` and
 `snp completions bash` do not create them.
 
 ### The Sync State Directory
 
-`derive_sync_state_dir()` (`src/utils/config.rs:227-232`) returns the **parent
+`derive_sync_state_dir()` (`src/utils/config.rs:225-230`) returns the **parent
 directory of `sync.toml`** — which is the config directory itself. It is the
 canonical home for the auto-sync state files (pending marker, worker lock,
-execution lock, status file). `src/local_data.rs:398-400` builds on it:
+execution lock, status file). `src/local_data.rs:201` builds on it:
 
 ```rust
 // src/local_data.rs:398-400
@@ -123,14 +123,14 @@ path. That matters: deriving the lock path from the library path would put a
 lock next to each library file, so two libraries would not exclude each other
 and the lock would not be the one the transaction machinery expects.
 
-### macOS Migration — `src/utils/config.rs:123-134`, `:166-210`
+### macOS Migration — `src/utils/config.rs:122-133`, `:165-208`
 
 Old path (`~/Library/Application Support/snp/`) moves to
 `~/.config/snp/` on first run via `LibraryManager::new()`. Files are
 **moved** (rename, cross-device copy+fsync fallback), not copied; the legacy
 dir is removed if empty. Interrupted cross-device moves resume next startup
 because the legacy path is returned even when the new path exists
-(`get_legacy_macos_config_dir`, `src/utils/config.rs:123-134`).
+(`get_legacy_macos_config_dir`, `src/utils/config.rs:122-133`).
 
 ### Test-Only Config Directory Override
 
@@ -163,8 +163,8 @@ thread_local! {
 }
 ```
 
-`get_config_dir()` consults it first (`src/utils/config.rs:64-67`), and the
-`Drop` impl restores the previous value (`src/utils/config.rs:51-57`) —
+`get_config_dir()` consults it first (`src/utils/config.rs:63-82`), and the
+`Drop` impl restores the previous value (`src/utils/config.rs:52-57`) —
 including on assertion panic — so a failing test cannot leak the redirect into
 the tests running beside it. Nested overrides unwind LIFO.
 
@@ -199,7 +199,7 @@ something a production reviewer audits; `#[cfg(any(test, feature =
 `src/config/mod.rs` re-exports the pre-split `crate::config::*` paths:
 `derive_sync_state_dir` and `get_sync_config_path` from `utils::config`,
 everything from `sync_settings`, and `cached_read_toml` /
-`invalidate_toml_cache` from `toml_cache` (`src/config/mod.rs:24-26`).
+`invalidate_toml_cache` from `toml_cache` (`src/config/mod.rs:22-24`).
 
 ### `SyncSettings` — `src/config/sync_settings.rs:91-132`
 
@@ -243,7 +243,7 @@ pub fn SyncSettings::sync_config_file_exists() -> bool        // :231-233
 | `auto_sync_timeout_seconds` | `auto_sync_timeout_seconds` | `30` | clamped `5..=120` (`src/config/sync_settings.rs:35-39`) |
 | `sync_direction` | `sync_direction` | `Push` | `Push`/`Pull`/`Bidirectional` (PascalCase) |
 | `clipboard_auto_clear_seconds` | `clipboard_auto_clear_seconds` | `None` | |
-| `sync_limit` | `sync_limit` | `None` → 1000 | non-positive values rejected at parse and at save (`src/config/sync_settings.rs:439-449`, `:465-470`) |
+| `sync_limit` | `sync_limit` | `None` → 1000 | non-positive values rejected at parse and at save (`src/config/sync_settings.rs:510-512`, `:530-535`) |
 | `credential_revision` | `credential_revision` | `0` | monotonic counter; detects credential replacement without persisting the key |
 
 Effective-value helpers clamp at read time, so hand-edited out-of-range TOML
@@ -251,7 +251,7 @@ cannot break scheduling. `auto_sync_timeout_seconds` bounds only the detached
 auto-sync helper (request + backoff + recovery); manual sync and cron keep
 their own timeouts, and local FS ops are never force-cancelled.
 
-### `SyncDirection` — `src/config/sync_settings.rs:418-425`
+### `SyncDirection` — `src/config/sync_settings.rs:485-490`
 
 ```rust
 pub enum SyncDirection { Push, Pull, Bidirectional }
@@ -261,7 +261,7 @@ pub enum SyncDirection { Push, Pull, Bidirectional }
 `Bidirectional` = merge (see [sync.md](sync.md)). The default is `Push`
 (`src/config/sync_settings.rs:421`).
 
-### `AutoSyncFailureMode` — `src/config/sync_settings.rs:46-58`, `:70-82`
+### `AutoSyncFailureMode` — `src/config/sync_settings.rs:49-58`, `:49-58`
 
 ```rust
 pub enum AutoSyncFailureMode { Ignore, Warn, Error }
@@ -299,10 +299,10 @@ credential_revision = 0
 
 The file is a single `[settings.sync]` table: `SyncConfigFile { settings:
 SyncConfigSettings { sync: SyncSettings } }`
-(`src/config/sync_settings.rs:452-461`). The first line is the CRC32
+(`src/config/sync_settings.rs:518-521`). The first line is the CRC32
 integrity header; everything after it is the TOML body.
 
-### Load / Save — `src/config/sync_settings.rs:464-571`
+### Load / Save — `src/config/sync_settings.rs:529-705`
 
 ```rust
 pub fn save_sync_settings(settings: &SyncSettings) -> SnipResult<()>  // :464
@@ -310,35 +310,35 @@ pub fn load_sync_settings() -> SnipResult<SyncSettings>              // :498
 pub fn get_sync_settings() -> SyncSettings // never fails; defaults on error // :555
 ```
 
-**Save** (`src/config/sync_settings.rs:464-504`):
+**Save** (`src/config/sync_settings.rs:529-581`):
 
-1. Rejects a non-positive `sync_limit` (`:465-470`).
+1. Rejects a non-positive `sync_limit` (`:530-535`).
 2. Acquires the local-data lock on the transaction directory
-   (`:472-473`) — the same lock the library mutation path uses.
-3. Serializes under `[settings.sync]` with `toml::to_string_pretty` (`:482`).
-4. Prepends `# integrity: <crc32>` (`:485-486`).
-5. Writes via `write_private_atomic` (0600) (`:488`).
+   (`:546`) — the same lock the library mutation path uses.
+3. Serializes under `[settings.sync]` with `toml::to_string_pretty` (`:567`).
+4. Prepends `# integrity: <crc32>` (`:571`).
+5. Writes via `write_private_atomic` (0600) (`:573`).
 6. Invalidates the TOML cache and the clipboard settings cache
-   (`:492-493`). The clipboard call is a known cross-layer dependency noted
+   (`:577-578`). The clipboard call is a known cross-layer dependency noted
    in `src/config/mod.rs:8-10`.
 
-**Load** (`src/config/sync_settings.rs:506-561`):
+**Load** (`src/config/sync_settings.rs:655-705`):
 
-1. A missing file yields `SyncSettings::default()` (`:501-503`).
-2. The content is read through `cached_read_toml` (`:505`).
+1. A missing file yields `SyncSettings::default()` (`:658-659`).
+2. The content is read through `cached_read_toml` (`:662`).
 3. The integrity check runs **first**: on failure the file is copied to
    `sync.toml.corrupt.bak`, a warning is printed on stderr, and the load
-   **fails closed** with an error (`:519-534`). The file itself is never
+   **fails closed** with an error (`:664-670`). The file itself is never
    modified.
 4. The header is stripped and invalid TOML escapes are repaired
-   (`:536-537`, `src/utils/toml_helpers.rs:348-352`).
-5. The TOML is parsed and the `settings.sync` table is extracted (`:539-542`).
+   (`:674-675`, `src/utils/toml_helpers.rs:353`).
+5. The TOML is parsed and the `settings.sync` table is extracted (`src/config/sync_settings.rs:677-690`).
    A **parse** failure is backed up to `sync.toml.corrupt.bak` and reported on
    stderr, exactly like an integrity failure — otherwise a schema change
    silently downgraded every caller to the defaults.
 6. Loading is a **pure read**: it does not migrate a plaintext API key. The
    migration is an explicit step
-   (`migrate_plaintext_api_key_to_keychain`, `:563-580`) that the
+   (`migrate_plaintext_api_key_to_keychain`, `src/config/sync_settings.rs:716-728`) that the
    credential-consuming paths call — sync, register, and the auto-sync
    worker. It rewrites `sync.toml`, which takes the local-data lock; doing
    it from the load path made every read path mutate the config and
@@ -352,17 +352,17 @@ and gain one on the next save.
 
 - `KEYCHAIN_SERVICE = "snp-sync"`, user `"api-key"`, marker `"@keychain"`
   (`src/config/sync_settings.rs:20-22`).
-  `serialize_api_key` (`:236-270`) stores the real key in the OS keychain and
-  writes only the marker to `sync.toml`; `deserialize_api_key` (`:272-334`)
+  `serialize_api_key` (`:236-273`) stores the real key in the OS keychain and
+  writes only the marker to `sync.toml`; `deserialize_api_key` (`:275-344`)
   resolves the marker back through the keychain.
 - Production **refuses plaintext**: if the keychain is unavailable, save
   returns a serde error rather than persisting the key, and load returns a
   serde error rather than substituting a bogus credential
-  (`:263-268`, `:320-329`). `Debug` prints `[REDACTED]`; `Drop` zeroizes
+  (`:266-271`, `:336-339`). `Debug` prints `[REDACTED]`; `Drop` zeroizes
   `api_key` (`:134-169`).
 - The plaintext→keychain migration runs from the credential-consuming paths
-  (`migrate_plaintext_api_key_to_keychain`, `:563-580`, wrapping
-  `migrate_plaintext_api_key`, `:353-391`), keeping the in-memory value so
+  (`migrate_plaintext_api_key_to_keychain`, `:716-728`, wrapping
+  `migrate_plaintext_api_key`, `:418-456`), keeping the in-memory value so
   the current operation still authenticates. It is **not** part of
   `load_sync_settings`: that would make a read path write the config file.
   Keep `keyring = "4"` default
@@ -378,20 +378,20 @@ environment variable, so they are physically absent from production builds.
 
 | Variable | Effect | Source |
 |----------|--------|--------|
-| `SNP_ALLOW_PLAINTEXT_API_KEY=true` | The API key is written and read as plaintext in `sync.toml` instead of going through the keychain. The value must be exactly `true`. | `:250-259`, `:302-317`, `:366-375` |
-| `SNP_TEST_CREDENTIAL_FILE=<path>` | The real key lives in a file; `sync.toml` and the file stay in sync and the keychain is bypassed entirely. | `:248-253`, `:280-301`, `:366-369` |
+| `SNP_ALLOW_PLAINTEXT_API_KEY=true` | The API key is written and read as plaintext in `sync.toml` instead of going through the keychain. The value must be exactly `true`. | `src/config/sync_settings.rs:260`, `:313`, `:438` |
+| `SNP_TEST_CREDENTIAL_FILE=<path>` | The real key lives in a file; `sync.toml` and the file stay in sync and the keychain is bypassed entirely. | `src/config/sync_settings.rs:251-256`, `src/config/sync_settings.rs:286-311` |
 
 Details a reviewer should know:
 
 - `SNP_ALLOW_PLAINTEXT_API_KEY=true` **refuses to treat a stored `@keychain`
-  marker as a credential** (`:302-317`). Returning the literal marker would
+  marker as a credential** (`src/config/sync_settings.rs:312-320`). Returning the literal marker would
   authenticate every subsequent sync with the bogus string `"@keychain"`, so
   the load fails fast and tells the user to re-save the settings.
 - `SNP_TEST_CREDENTIAL_FILE` takes precedence over the plaintext seam
-  (`:248-253` runs first) and an empty or unreadable file is warned about
-  rather than silently producing an empty key (`:285-300`).
+  (`src/config/sync_settings.rs:254` runs first) and an empty or unreadable file is warned about
+  rather than silently producing an empty key (`src/config/sync_settings.rs:291-305`).
 - The plaintext seam also suppresses the keychain migration on first load
-  (`:366-375`) — migrating would overwrite the authoritative source.
+  (`src/config/sync_settings.rs:429-434`) — migrating would overwrite the authoritative source.
 
 Never remove these seams; tests set the former on every command.
 
@@ -445,7 +445,7 @@ pub(crate) fn strip_integrity_line(content: &str) -> String       // :244-248
 
 Every writer must call `invalidate_toml_cache(path)` after mutating:
 `save_library` (via the library persistence path), `save_config`, and
-`save_sync_settings` (`src/config/sync_settings.rs:500`). `invalidate_toml_cache`
+`save_sync_settings` (`src/config/sync_settings.rs:529`). `invalidate_toml_cache`
 removes the canonical key **and** the alternative string forms — the
 parent+filename key and the raw path key — because the cache key can diverge
 when a symlink is atomically replaced (`src/config/toml_cache.rs:83-112`).
@@ -494,9 +494,9 @@ Test-only vars are inert in production builds (proven by `scripts/ci/test-produc
   keychain serde, save/load/get, clamping helpers.
 - `src/config/toml_cache.rs` — shared TOML cache + CRC32 helpers.
 - `src/config/tests.rs` — defaults, limits, round-trips, integrity cases.
-- `src/local_data.rs:398-400` — `transaction_dir()`, built on
+- `src/local_data.rs:201-203` — `transaction_dir()`, built on
   `derive_sync_state_dir()`.
-- `src/library/persistence.rs:258-277` — `save_library`, whose gate and lock
+- `src/library/persistence.rs:257-278` — `save_library`, whose gate and lock
   paths come from the config directory.
 
 ## Invariants and Gotchas
@@ -507,7 +507,7 @@ Test-only vars are inert in production builds (proven by `scripts/ci/test-produc
   state all hang off the config directory.
 - **The transaction directory is `<config_dir>/.transaction`** and is shared
   by the journals and the local-data lock
-  (`src/local_data.rs:398-400`).
+  (`src/local_data.rs:201`).
 - **A CRC32 header is corruption detection, not authentication.** An attacker
   with write access to the config dir can recompute it.
 - **A missing integrity header means "legacy", not "corrupt."** Resetting to

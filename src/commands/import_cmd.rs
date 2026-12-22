@@ -64,7 +64,6 @@ fn derive_library_name(source: &Path) -> String {
         })
         .collect();
 
-    // Collapse multiple hyphens
     let mut result = String::with_capacity(sanitized.len());
     let mut prev_hyphen = false;
     for c in sanitized.chars() {
@@ -79,7 +78,6 @@ fn derive_library_name(source: &Path) -> String {
         }
     }
 
-    // Trim leading/trailing hyphens
     let result = result.trim_matches('-');
     if result.is_empty() {
         "imported".to_string()
@@ -144,7 +142,6 @@ fn convert_entry(
     // Generate a fresh UUID for the imported snippet
     snippet.id = uuid::Uuid::new_v4().to_string();
 
-    // Ensure timestamps are set
     let now = time::OffsetDateTime::now_utc().unix_timestamp();
     if snippet.created_at == 0 {
         snippet.created_at = now;
@@ -153,7 +150,6 @@ fn convert_entry(
         snippet.updated_at = now;
     }
 
-    // Clear sync-only fields
     snippet.device_id = String::new();
     snippet.deleted = false;
 
@@ -165,7 +161,6 @@ fn convert_entry(
 
 /// Execute the pet import operation.
 pub fn run_import_pet(options: PetImportOptions) -> SnipResult<()> {
-    // Phase 1: Read and validate source
     let content = read_source_file(&options.source)?;
 
     if content.trim().is_empty() {
@@ -184,14 +179,11 @@ pub fn run_import_pet(options: PetImportOptions) -> SnipResult<()> {
         ));
     }
 
-    // Detect unknown fields and missing keys in raw TOML
     let unknown_field_diagnostics = detect_unknown_fields(&content);
 
-    // Phase 2: Initialize library manager
     let mut mgr = LibraryManager::new()?;
     mgr.ensure_library_mode()?;
 
-    // Phase 3: Determine destination
     let dest_name = match &options.destination_library {
         Some(name) => name.clone(),
         None => derive_library_name(&options.source),
@@ -199,7 +191,6 @@ pub fn run_import_pet(options: PetImportOptions) -> SnipResult<()> {
 
     let dest_path = mgr.get_libraries_dir().join(format!("{dest_name}.toml"));
 
-    // Phase 4: Convert all entries (in memory)
     let mut report = PetImportReport::new(
         options.source.to_str().unwrap_or(""),
         Some(&dest_name),
@@ -208,7 +199,6 @@ pub fn run_import_pet(options: PetImportOptions) -> SnipResult<()> {
     );
     report.total_entries = pet_snippets.snippets.len();
 
-    // Populate detected capabilities
     report.detected_capabilities.push("toml_format".to_string());
     report
         .detected_capabilities
@@ -246,7 +236,6 @@ pub fn run_import_pet(options: PetImportOptions) -> SnipResult<()> {
         report.detected_capabilities.push("tags".to_string());
     }
 
-    // Add unknown-field and missing-key diagnostics from raw TOML analysis
     report.diagnostics.extend(unknown_field_diagnostics);
 
     let mut converted: Vec<Snippet> = Vec::new();
@@ -254,7 +243,6 @@ pub fn run_import_pet(options: PetImportOptions) -> SnipResult<()> {
     for (i, pet) in pet_snippets.snippets.iter().enumerate() {
         let (snippet, diagnostics, normalizations) = convert_entry(i, pet);
 
-        // Check for empty command (fatal in strict mode)
         if snippet.command.trim().is_empty() {
             report.diagnostics.extend(diagnostics);
             report.normalizations.extend(normalizations);
@@ -274,7 +262,6 @@ pub fn run_import_pet(options: PetImportOptions) -> SnipResult<()> {
         converted.push(snippet);
     }
 
-    // Phase 5: Handle destination based on mode
     match options.mode {
         ImportMode::Create => {
             if dest_path.exists() {
@@ -287,7 +274,6 @@ pub fn run_import_pet(options: PetImportOptions) -> SnipResult<()> {
             }
 
             if !options.dry_run {
-                // Write the library file atomically
                 let snippets = Snippets {
                     snippets: converted.clone(),
                     folders: Vec::new(),
@@ -305,7 +291,6 @@ pub fn run_import_pet(options: PetImportOptions) -> SnipResult<()> {
             let compute_merge = |existing: &Snippets,
                                  report: &mut PetImportReport|
              -> Vec<Snippet> {
-                // Track which source entries to skip (exact duplicates)
                 let mut skip_indices: std::collections::HashSet<usize> =
                     std::collections::HashSet::new();
 
@@ -336,7 +321,6 @@ pub fn run_import_pet(options: PetImportOptions) -> SnipResult<()> {
                         .push(j);
                 }
 
-                // Detect duplicates against existing library
                 for (i, candidate) in converted.iter().enumerate() {
                     if let Some(&j) = first_exact
                         .get(&(candidate.command.as_str(), candidate.description.as_str()))
@@ -394,7 +378,6 @@ pub fn run_import_pet(options: PetImportOptions) -> SnipResult<()> {
                     }
                 }
 
-                // Filter out exact duplicates
                 let mut merged: Vec<Snippet> = existing.snippets.clone();
                 let mut imported_count = 0;
                 for (i, candidate) in converted.iter().enumerate() {
@@ -443,7 +426,6 @@ pub fn run_import_pet(options: PetImportOptions) -> SnipResult<()> {
             }
 
             if !options.dry_run {
-                // Backup before replacement
                 crate::library::backup_library(&dest_path)?;
 
                 let snippets = Snippets {
@@ -457,7 +439,6 @@ pub fn run_import_pet(options: PetImportOptions) -> SnipResult<()> {
         }
     }
 
-    // Phase 6: Register library in config (for create/merge of new libraries)
     if !options.dry_run
         && dest_path.exists()
         && mgr.get_library_by_filename(&dest_name).is_none()
@@ -474,7 +455,7 @@ pub fn run_import_pet(options: PetImportOptions) -> SnipResult<()> {
         return Err(e);
     }
 
-    // Auto-sync trigger: notify once after successful import commit (Workstream B4).
+    // Auto-sync trigger: notify once after successful import commit.
     // Dry-run, strict abort, parse failure, and no-op merge emit none.
     if !options.dry_run && report.imported > 0 {
         crate::auto_sync::report_notification_result(crate::auto_sync::notify_mutation(
@@ -483,7 +464,6 @@ pub fn run_import_pet(options: PetImportOptions) -> SnipResult<()> {
         ));
     }
 
-    // Phase 7: Emit report
     match options.report_format {
         ReportFormat::Human => {
             eprintln!();
@@ -546,7 +526,6 @@ pub fn run_import_pet(options: PetImportOptions) -> SnipResult<()> {
         }
     }
 
-    // Phase 8: Write report file if requested
     if let Some(ref report_path) = options.report_file
         && !options.dry_run
     {

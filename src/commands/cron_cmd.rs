@@ -18,7 +18,6 @@ fn shell_escape_path(path: &str) -> String {
     if !needs_escape {
         return path.to_string();
     }
-    // Wrap in single quotes, escaping any existing single quotes
     format!("'{}'", path.replace('\'', "'\\''"))
 }
 

@@ -72,14 +72,12 @@ pub fn schedule_sync(
         return Ok(ScheduleDecision::Disabled);
     }
 
-    // Check if pending work exists
     let _pending_state = match pending::read_state_from_dir(state_dir) {
         Ok(s) => s,
         Err(pending::PendingError::NotFound) => return Ok(ScheduleDecision::NoPending),
         Err(e) => return Err(ScheduleError::Pending(e)),
     };
 
-    // Check backoff status (unless explicit retry bypasses it)
     if caller != Caller::ExplicitRetry {
         match status::read_status_typed(state_dir) {
             status::StatusRead::Valid(status) => {

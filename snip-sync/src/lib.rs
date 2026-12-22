@@ -1288,7 +1288,6 @@ impl SnippetSync for SnipSyncService {
             req.library_id
         };
 
-        // Update observer with authenticated identity after resolution.
         self.update_request_ids(
             "get_snippets",
             Some(user_id.clone()),
@@ -1399,7 +1398,6 @@ impl SnippetSync for SnipSyncService {
             req.library_id
         };
 
-        // Update observer with authenticated identity after resolution.
         self.update_request_ids(
             "push_snippets",
             Some(user_id.clone()),
@@ -1616,7 +1614,6 @@ impl SnippetSync for SnipSyncService {
             req.library_id
         };
 
-        // Update observer with authenticated identity after resolution.
         self.update_request_ids(
             "sync",
             Some(user_id.clone()),

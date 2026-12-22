@@ -929,7 +929,7 @@ pub(crate) fn run_sync_with_limits(
 
         if library_id.is_empty() {
             tracing::info!(library = %lib_name, "Creating library on server");
-            let normalized_name = lib_name.to_lowercase().replace(' ', "-");
+            let normalized_name = normalized_library_name(lib_name);
 
             match runtime.block_on(client.create_library(&normalized_name)) {
                 Ok(server_lib) => {
@@ -972,7 +972,6 @@ pub(crate) fn run_sync_with_limits(
     let mut status = SyncStatus::new();
     let mut results: Vec<(String, bool, String)> = Vec::new();
 
-    // Surface pre-flight failures before any library work starts.
     for (lib_name, message) in preflight_failures {
         status.failed += 1;
         results.push((lib_name, false, message));
