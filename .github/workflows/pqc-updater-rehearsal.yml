@@ -29,16 +29,18 @@ jobs:
       - name: Enable only the candidate PQC feature in this disposable checkout
         run: |
           test "$(git -C upstream rev-parse HEAD)" = "4807aa17d3a986ccd43b47821133c9fac01242f2"
+          cp -a upstream "$RUNNER_TEMP/eggfetch-source"
           python3 - <<'PY'
           from pathlib import Path
+          import os
           p = Path("Cargo.toml")
           s = p.read_text()
           old = 'eggfetch-core = { version = "=0.4.0", default-features = false, features = ['
-          new = 'eggfetch-core = { path = "upstream/crates/eggfetch-core", default-features = false, features = [\n    "tls-aws-lc-pqc",'
+          new = 'eggfetch-core = { path = "' + os.environ["RUNNER_TEMP"] + '/eggfetch-source/crates/eggfetch-core", default-features = false, features = [\n    "tls-aws-lc-pqc",'
           assert s.count(old) == 1
           p.write_text(s.replace(old, new))
           # Change only the response of the disposable upstream test peer.
-          p = Path("upstream/crates/eggfetch-cli/examples/pqc_release_peer.rs")
+          p = Path(os.environ["RUNNER_TEMP"]) / "eggfetch-source/crates/eggfetch-cli/examples/pqc_release_peer.rs"
           s = p.read_text()
           old = r'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok'
           body = '{"crate":{"max_version":"99.0.0"}}'
@@ -51,11 +53,11 @@ jobs:
           grep -F 'eggfetch-core feature "tls-aws-lc-pqc"' "$RUNNER_TEMP/features.txt"
           if grep -F 'eggfetch-core feature "http3"' "$RUNNER_TEMP/features.txt"; then exit 1; fi
           cargo test --locked --bin snp --features test-support update::tests -- --test-threads=1
-          cargo build --locked --manifest-path upstream/Cargo.toml -p eggfetch-cli --example pqc_release_peer
+          cargo build --locked --manifest-path "$RUNNER_TEMP/eggfetch-source/Cargo.toml" -p eggfetch-cli --example pqc_release_peer
       - name: Verify real updater dry-run through private HTTPS peers
         run: |
           set -euo pipefail
-          peer="$PWD/upstream/target/debug/examples/pqc_release_peer"
+          peer="$RUNNER_TEMP/eggfetch-source/target/debug/examples/pqc_release_peer"
           exe="$PWD/target/debug/snp"
           work="$(mktemp -d)"
           pid=""
