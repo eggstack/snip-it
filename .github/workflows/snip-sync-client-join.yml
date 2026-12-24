@@ -1,0 +1,59 @@
+name: Snip Sync client join qualification
+on:
+  push:
+    branches: [main, work/snip-sync-main-integration]
+    paths: ['src/**', 'snip-sync/**', 'snip-proto/**', 'Cargo.toml', 'Cargo.lock', 'scripts/qualify-client-join.py', '.github/workflows/snip-sync-client-join.yml']
+  pull_request:
+    branches: [main]
+    paths: ['src/**', 'snip-sync/**', 'snip-proto/**', 'Cargo.toml', 'Cargo.lock', 'scripts/qualify-client-join.py', '.github/workflows/snip-sync-client-join.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch as of 2026-11-17
+        with:
+          toolchain: stable
+      - run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+      - run: git rev-parse 'HEAD^{tree}'
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Verify the remote-cleartext refusal test ran
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --locked -p snip-it --lib join_transport_rejects_cleartext_remote_endpoints_without_network_access | tee "$RUNNER_TEMP/join-transport.log"
+          grep -F 'test result: ok. 1 passed;' "$RUNNER_TEMP/join-transport.log"
+      - run: cargo test --locked -p snip-sync --test operator_enrollment
+  native-keychain:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch as of 2026-11-17
+        with:
+          toolchain: stable
+      - run: brew install protobuf
+      - run: |
+          cargo build --locked -p snip-it --bin snp
+          cargo build --locked -p snip-sync --bin snip-sync
+      - name: Verify stock client with a disposable keychain
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/snp-join.keychain-db"
+          password="$(openssl rand -hex 24)"
+          trap 'security delete-keychain "$keychain" >/dev/null 2>&1 || true' EXIT
+          security create-keychain -p "$password" "$keychain"
+          security list-keychains -d user -s "$keychain"
+          security default-keychain -d user -s "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          export SNIP_SYNC_BIN="$PWD/target/debug/snip-sync"
+          export SNP_BIN="$PWD/target/debug/snp"
+          python3 scripts/qualify-client-join.py

@@ -9,8 +9,6 @@ The server supports protocol revisions `2025-11-25`, `2025-06-18`,
 `notifications/initialized`, `ping`, `tools/list`, and `tools/call`. EOF
 shuts it down cleanly. Requests are bounded to 1 MiB.
 
-Deep dive: [architecture/mcp.md](../architecture/mcp.md).
-
 ## Tools
 
 The initial tool set is intentionally read-only and contains exactly:

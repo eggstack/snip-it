@@ -130,7 +130,6 @@ pub fn detect_unknown_fields(raw_toml: &str) -> Vec<CompatibilityDiagnostic> {
         for key in table.keys() {
             let val = &table[key];
             if KNOWN_SNIPPET_FIELDS.contains(&key.as_str()) {
-                // Check expected types for known fields
                 let expected = match key.as_str() {
                     "tag" | "tags" | "Tag" | "Tags" | "folders" => Some("array"),
                     "favorite" | "deleted" => Some("boolean"),

@@ -52,7 +52,7 @@ Every module in `src/ui/` is declared private (`mod`, not `pub mod`,
 `src/lib.rs:49` declares `pub mod ui;`. The `pub` on `Theme`,
 `ThemeManager`, `prompt_variables`, etc. is module-local in practice. The
 two `src/utils/` modules in the table are behind `pub(crate) mod utils;`
-(`src/lib.rs:70`), so their `pub` items are crate-internal too.
+(`src/lib.rs:78`), so their `pub` items are crate-internal too.
 
 Only `get_theme` and the two variable-prompt items are re-exported from
 `src/ui/mod.rs`; everything else is crate-internal.
@@ -80,7 +80,7 @@ pub struct Theme {
 ```
 
 There are **no** `Option`s: every field is always a usable colour. That is
-guaranteed by `first_some_color` (`src/ui/theme.rs:373-380`), which walks a
+guaranteed by `first_some_color` (`src/ui/theme.rs:367-374`), which walks a
 fallback chain and returns `Color::White` when every candidate is missing.
 
 Two built-in palettes exist for the legacy paths (`src/ui/theme.rs:41-66`):
@@ -104,20 +104,20 @@ Two built-in palettes exist for the legacy paths (`src/ui/theme.rs:41-66`):
 ### Halloy → `Theme` projection
 
 Themes on disk are [Halloy](https://halloy.dev)-style TOML files. The on-disk
-schema is mirrored privately by `HalloyTheme` (`src/ui/theme.rs:82-88`) and its
-six sub-structs (`HalloyGeneral` `:92`, `HalloyText` `:104`, `HalloyBuffer`
-`:118`, `HalloyServerMessages` `:142`, `HalloyButtons` `:148`,
-`HalloyFormatting` `:165`). Every field is `#[serde(default)]`, so unknown
+schema is mirrored privately by `HalloyTheme` (`src/ui/theme.rs:80-86`) and its
+six sub-structs (`HalloyGeneral` `:90`, `HalloyText` `:102`, `HalloyBuffer`
+`:116`, `HalloyServerMessages` `:140`, `HalloyButtons` `:146`,
+`HalloyFormatting` `:163`). Every field is `#[serde(default)]`, so unknown
 sections and missing fields parse gracefully — the community themes on disk are
 inconsistent.
 
 Colours are deserialized as `String` and converted afterwards, because
 `ratatui::style::Color` has no `serde::Deserialize` implementation
-(`src/ui/theme.rs:76-78`). `HalloyTextStyle` (`:186-191`) accepts both the
+(`src/ui/theme.rs:185-188`). `HalloyTextStyle` (`:185-188`) accepts both the
 basic `"#RRGGBB"` form and the extended `{ color = "#RRGGBB", font_style =
-"bold" }` form via an untagged enum (`:193-214`).
+"bold" }` form via an untagged enum (`:191-212`).
 
-`into_snp_theme` (`src/ui/theme.rs:338-368`) projects the rich schema onto the
+`into_snp_theme` (`src/ui/theme.rs:332-362`) projects the rich schema onto the
 10 fields using short fallback chains, so a partial theme still yields a
 coherent palette:
 
@@ -137,7 +137,7 @@ coherent palette:
 `Color::Reset` is treated as "missing" and walks the chain; the final
 fallback is always `Color::White`, never `Reset`.
 
-Hex parsing is `hex_to_color` (`src/ui/theme.rs:303-321`): a leading `#` is
+Hex parsing is `hex_to_color` (`src/ui/theme.rs:298-316`): a leading `#` is
 stripped and the remainder must be **6** hex digits (`#RRGGBB`) or **8**
 hex digits (`#RRGGBBAA`, whose alpha channel is discarded), producing
 `Color::Rgb(r, g, b)`. Anything else yields `None`, and the empty string is
@@ -158,35 +158,35 @@ treated as "missing" so it falls through the chain.
 
 `themes/` is the user's theme directory; `themes.toml` records which one is
 active. Both live under the config dir returned by
-`crate::utils::config::get_config_dir()` (`src/ui/theme.rs:435-437`).
+`crate::utils::config::get_config_dir()` (`src/utils/config.rs:63-82`).
 
 ### Initial resolution order
 
-`load_initial_theme` (`src/ui/theme.rs:663-680`) is called once, lazily, when
-the process-global `ACTIVE_THEME` is first touched (`src/ui/theme.rs:639`).
+`load_initial_theme` (`src/ui/theme.rs:647-660`) is called once, lazily, when
+the process-global `ACTIVE_THEME` is first touched (`src/ui/theme.rs:624`).
 It tries four sources in order:
 
 | # | Source | Behaviour | Location |
 |---|--------|-----------|----------|
-| 1 | `themes.toml` → `[active] name` | Reads `themes/<name>.toml` and parses it | `:664-667`, `load_from_themes_toml` `:682-695` |
-| 2 | `SNP_THEME` env var | `"dark"` → `DARK_THEME`; `"bright"`/`"light"` → `BRIGHT_THEME`; `"auto"` → picks by `COLORFGBG`; **any other value is treated as a theme filename** relative to `themes/` | `:668-673`, `resolve_legacy_or_filename` `:697-728` |
-| 3 | `DEFAULT_BUNDLED` | The embedded `Cyber Red` TOML, parsed in memory — no file needed | `:674-677` |
-| 4 | `DARK_THEME` | Last-resort safety net | `:678-679` |
+| 1 | `themes.toml` → `[active] name` | Reads `themes/<name>.toml` and parses it | `:662-675`, `load_from_themes_toml` `:662-675` |
+| 2 | `SNP_THEME` env var | `"dark"` → `DARK_THEME`; `"bright"`/`"light"` → `BRIGHT_THEME`; `"auto"` → picks by `COLORFGBG`; **any other value is treated as a theme filename** relative to `themes/` | `:677-707`, `resolve_legacy_or_filename` `:677-707` |
+| 3 | `DEFAULT_BUNDLED` | The embedded `Cyber Red` TOML, parsed in memory — no file needed | `:656-658` |
+| 4 | `DARK_THEME` | Last-resort safety net | `:659` |
 
 Every step is fallible and falls through silently; a broken `themes.toml`
 never prevents startup.
 
 `SNP_THEME` values containing `/`, `\`, `..`, or NUL are rejected with a
-warning before the lookup (`:710-720`) — the same path-traversal defence as
+warning before the lookup (`:690-700`) — the same path-traversal defence as
 `validate_theme_name`.
 
 ### Runtime switching
 
 The active theme is a **process-global** `LazyLock<RwLock<Theme>>`
-(`src/ui/theme.rs:639`). Two functions expose it:
+(`src/ui/theme.rs:624`). Two functions expose it:
 
 ```rust
-// src/ui/theme.rs:643
+// src/ui/theme.rs:635
 pub fn get_theme() -> Theme {
     *ACTIVE_THEME.read().unwrap_or_else(|e| e.into_inner())
 }
@@ -206,9 +206,9 @@ recovers the inner value instead of panicking.
 
 ### Bundled themes are seeded lazily
 
-`ThemeManager::init_themes_dir` (`src/ui/theme.rs:477-494`) extracts the
+`ThemeManager::init_themes_dir` (`src/ui/theme.rs:466-483`) extracts the
 bundled themes into `~/.config/snp/themes/`. It is **not** called at startup —
-its only caller is `ensure_theme_picker_ready` (`src/ui/mod.rs:540`), which
+its only caller is `ensure_theme_picker_ready` (`src/ui/mod.rs:529`), which
 runs the first time the user opens the theme picker. Consequences:
 
 - On a fresh install the `themes/` directory does not exist until the picker
@@ -216,35 +216,35 @@ runs the first time the user opens the theme picker. Consequences:
 - The first launch still gets a usable theme, because step 3 of the initial
   resolution parses the embedded `DEFAULT_BUNDLED` string directly.
 - `init_themes_dir` is **idempotent**: `write_theme_if_missing`
-  (`src/ui/theme.rs:592-599`) skips any file that already exists, so user
+  (`src/ui/theme.rs:580-587`) skips any file that already exists, so user
   edits to a seeded theme survive upgrades.
 
 ### `ThemeManager`
 
-`ThemeManager` (`src/ui/theme.rs:416-425`) owns the three paths plus the
+`ThemeManager` (`src/ui/theme.rs:412-416`) owns the three paths plus the
 parsed `ThemesConfig`. It is created by `ThemeManager::new()`
-(`:434-471`), which reads `themes.toml` if present and **falls back to
-defaults on a read or parse error** (logging a warning, `:443-459`) — a
+(`:430-467`), which reads `themes.toml` if present and **falls back to
+defaults on a read or parse error** (logging a warning, `:429-453`) — a
 corrupt `themes.toml` never blocks the TUI.
 
 | Method | Location | Behaviour |
 |--------|----------|-----------|
-| `new()` | `:434-471` | Reads `themes.toml`; does **not** touch `themes/` |
-| `init_themes_dir()` | `:477-494` | Creates `themes/` and seeds it from the bundle; idempotent |
-| `list_themes()` | `:497-524` | Every `*.toml` in `themes/`, sorted case-insensitively by name; sets `is_bundled` |
-| `load_theme(name)` | `:527-536` | Validates the name, parses the file, projects to `Theme` |
-| `get_active_theme_name()` | `:539-541` | The `themes.toml` value |
-| `set_active_theme(name)` | `:544-549` | Validates, records, and persists atomically |
-| `themes_dir()` | `:552-554` | The themes directory path |
-| `theme_path(name)` (private) | `:556-558` | `themes/<name>.toml` |
-| `save_config()` (private) | `:560-569` | Atomic write of `themes.toml` |
+| `new()` | `:424-460` | Reads `themes.toml`; does **not** touch `themes/` |
+| `init_themes_dir()` | `:466-483` | Creates `themes/` and seeds it from the bundle; idempotent |
+| `list_themes()` | `:486-513` | Every `*.toml` in `themes/`, sorted case-insensitively by name; sets `is_bundled` |
+| `load_theme(name)` | `:516-525` | Validates the name, parses the file, projects to `Theme` |
+| `get_active_theme_name()` | `:528-530` | The `themes.toml` value |
+| `set_active_theme(name)` | `:533-538` | Validates, records, and persists atomically |
+| `themes_dir()` | `:543-545` | The themes directory path |
+| `theme_path(name)` (private) | `:547-549` | `themes/<name>.toml` |
+| `save_config()` (private) | `:551-560` | Atomic write of `themes.toml` |
 
-`ThemeInfo` (`:397-407`) carries `name` (basename without `.toml` — the
+`ThemeInfo` (`:389-404`) carries `name` (basename without `.toml` — the
 persistent identifier), `path`, and `is_bundled`.
 
 ### Name validation
 
-`validate_theme_name` (`:605-633`) rejects empty names, names longer than
+`validate_theme_name` (`:592-620`) rejects empty names, names longer than
 100 characters, names containing `/`, `\`, or NUL, names containing `..`, and
 names containing control characters. Spaces, parentheses, dots, dashes, and
 underscores are allowed, because the Halloy community themes use names like
@@ -256,10 +256,10 @@ underscores are allowed, because the Halloy community themes use names like
 active = "Cyber Red"
 ```
 
-The file is `ThemesConfig` (`src/ui/theme.rs:388-393`) with a single
+The file is `ThemesConfig` (`src/ui/theme.rs:381-385`) with a single
 `active: Option<String>` field. It is written with
 `crate::utils::atomic::atomic_write_bytes(..., Durability::SensitiveConfig)`
-(`:560-569`), so on Unix it gets `0o600` permissions and symlinks are
+(`:551-560`), so on Unix it gets `0o600` permissions and symlinks are
 rejected. The value is the theme **basename**, not a path.
 
 Note: `themes.toml` is *not* the same file as `themes/*.toml` — the former is
@@ -268,14 +268,14 @@ the selection index, the latter are the theme definitions.
 ### The theme picker
 
 The picker overlay lives in the TUI loop (`src/ui/mod.rs:529-612` and
-`:1368-1554`); see [tui.md](tui.md#theme-picker). It:
+`:1364-1545`); see [tui.md](tui.md#theme-picker). It:
 
 - snapshots the in-memory `Theme` before opening (`theme_picker_original`),
   so cancelling restores the *rendered* theme even when nothing was ever
-  persisted (`:481-497`);
+  persisted (`src/ui/mod.rs:819`);
 - live-previews on every `j`/`k` by calling `ThemeManager::load_theme` +
-  `theme::set_active_theme` (`:440-463`);
-- persists only on `Enter` via `commit_theme_picker` (`:465-479`).
+  `theme::set_active_theme` (`src/ui/mod.rs:568-570`);
+- persists only on `Enter` via `commit_theme_picker` (`src/ui/mod.rs:580-594`).
 
 ## The bundled-theme pipeline
 
@@ -330,9 +330,9 @@ pub struct BundledTheme {
   pairs. It is documented as **not** for hot paths: each call decodes roughly
   50 KiB of gzip data.
 
-`is_bundled_theme_name` (`src/ui/theme.rs:574-581`) checks a name against
+`is_bundled_theme_name` (`src/ui/theme.rs:564-571`) checks a name against
 `BUNDLED` plus the hardcoded default name `"Cyber Red"`
-(`bundled_default_name`, `:587-589`).
+(`bundled_default_name`, `:576-578`).
 
 ## Syntax highlighting
 
@@ -351,37 +351,37 @@ whitespace):
 
 | Class | Trigger | Colour | Location |
 |-------|---------|--------|----------|
-| Escape sequence | `\` followed by any char other than `<` / `>` | `escape_color` | `:65-72` |
-| Variable | `<…>` with a matching `>` | `accent` | `:80-100` |
-| Comment | `#` at the start of a token | `muted` | `:102-112` |
-| String | `"…"` or `'…'` (runs to the closing quote) | `string_color` | `:113-123` |
-| Flag | `-` followed by alphanumerics, `-`, or `=` | `secondary` | `:124-135` |
-| Keyword | A word present in `SHELL_KEYWORDS_SET` | `primary` | `:161-163` |
-| Plain word | Anything else | `text` | `:162` |
-| Whitespace | Runs of whitespace | `text` | `:136-147` |
+| Escape sequence | `\` followed by any char other than `<` / `>` | `escape_color` | `:65-70` |
+| Variable | `<…>` with a matching `>` | `accent` | `:78-98` |
+| Comment | `#` at the start of a token | `muted` | `:100-110` |
+| String | `"…"` or `'…'` (runs to the closing quote) | `string_color` | `:111-121` |
+| Flag | `-` followed by alphanumerics, `-`, or `=` | `secondary` | `:122-133` |
+| Keyword | A word present in `SHELL_KEYWORDS_SET` | `primary` | `:159-161` |
+| Plain word | Anything else | `text` | `src/ui/highlight.rs:162` |
+| Whitespace | Runs of whitespace | `text` | `:134-145` |
 
 Important scanner behaviours:
 
 - **An unclosed `<` is emitted literally.** The scanner precomputes
   `gt_remaining[i]`, the count of `>` at or after char offset `i`
   (`:44-50`), and only enters variable mode when a closing `>` exists
-  (`:84-87`). The rest of the line keeps its normal token styling — see the
+  (`:82-85`). The rest of the line keeps its normal token styling — see the
   test `test_unclosed_variable_keeps_styling_rest_of_line` (`:206-216`).
 - **A backslash-escaped `<` or `>` is not a variable.** The escape branch
   consumes the `\` and emits the bare `<` / `>` in the default colour
-  (`:65-72`) — the backslash itself is dropped from the rendered text.
+  (`:65-70`) — the backslash itself is dropped from the rendered text.
 - **A trailing lone backslash is preserved** as an escape span rather than
-  being dropped (`:167-171`).
+  being dropped (`:165-169`).
 - **A comment must be at a token boundary** — the previous span must be all
-  whitespace (`:102-107`), so `foo#bar` is not a comment.
+  whitespace (`:100-105`), so `foo#bar` is not a comment.
 - **A `#` consumes the rest of the line**, including any quotes inside it
-  (`:108-112`).
+  (`:106-110`).
 
 ### The shell-keyword list
 
 `src/utils/shell_keywords.rs` holds `SHELL_KEYWORDS: &[&str]` — **190**
 entries — and a `LazyLock<HashSet<&'static str>>` view
-(`SHELL_KEYWORDS_SET`, `:197-198`) for O(1) membership tests. The list spans
+(`SHELL_KEYWORDS_SET`, `:197-199`) for O(1) membership tests. The list spans
 version control (`git`, `svn`, `hg`), containers (`docker`, `kubectl`, `helm`,
 `podman`, `nerdctl`), JS/package managers (`npm`, `npx`, `pnpm`, `yarn`,
 `node`, `bun`), Rust (`cargo`, `rustc`, `rustup`), build systems (`make`,
@@ -424,15 +424,15 @@ at all — all highlighting lives in `src/ui/highlight.rs`.
 The highlighter is **lazy and budgeted**, not precomputed at startup:
 
 - `highlighted_commands: Vec<Option<Line<'static>>>` is allocated once
-  (`src/ui/mod.rs:688`) and filled on demand.
+  (`src/ui/mod.rs:711`) and filled on demand.
 - `command_line_for_display` (`src/ui/mod.rs:444-458`) returns the cached
   line, or falls back to unstyled text when the cache is cold.
 - `warm_visible_highlights` (`src/ui/mod.rs:460-486`) fills the cache for the
   visible rows only, under a **2 ms per-frame budget**
-  (`HIGHLIGHT_WARM_BUDGET`, `src/ui/mod.rs:749`), and only when no input is
-  pending (`:1271-1289`).
+  (`HIGHLIGHT_WARM_BUDGET`, `src/ui/mod.rs:756`), and only when no input is
+  pending (`src/ui/mod.rs:1357-1368`).
 - A theme change invalidates the whole cache (`pending_rehighlight` →
-  `fill_with(|| None)`, `src/ui/mod.rs:828-833`).
+  `fill_with(|| None)`, `src/ui/mod.rs:832-836`).
 
 ## Key Files
 
@@ -446,7 +446,7 @@ The highlighter is **lazy and budgeted**, not precomputed at startup:
 | `scripts/build_themes.py` | The only legitimate writer of the generated themes file |
 | `themes/*.toml` (50 files) | Halloy theme sources, including `Cyber Red.toml` (the embedded default) |
 | `src/ui/mod.rs:529-612` | Theme-picker plumbing: `ensure_theme_picker_ready`, preview, commit, cancel |
-| `src/ui/theme.rs:639` | `ACTIVE_THEME` — the process-global `RwLock<Theme>` |
+| `src/ui/theme.rs:624` | `ACTIVE_THEME` — the process-global `RwLock<Theme>` |
 | `src/ui/mod.rs:460-486` | `warm_visible_highlights` — the 2 ms per-frame highlighting budget |
 
 ## Invariants
@@ -458,14 +458,14 @@ The highlighter is **lazy and budgeted**, not precomputed at startup:
    path ends in `Color::White`, never `Color::Reset`
    (`src/ui/theme.rs:373-380`).
 3. **The active theme is a process-global `RwLock<Theme>`** published through
-   `get_theme()` / `set_active_theme()` (`src/ui/theme.rs:639-653`). The draw
+   `get_theme()` / `set_active_theme()` (`src/ui/theme.rs:628-637`). The draw
    loop must read it once per frame, not per span.
 4. **Theme resolution always terminates in a usable palette.** Missing file,
    corrupt `themes.toml`, unparsable theme, and absent `SNP_THEME` all fall
    through to `DEFAULT_BUNDLED` and then `DARK_THEME`.
 5. **`themes.toml` stores a basename, not a path**, and every code path that
    turns a name into a path validates it first (`validate_theme_name`,
-   `:605-633`).
+   `:601-627`).
 6. **Bundled theme extraction is idempotent and non-destructive.**
    `write_theme_if_missing` never overwrites an existing file.
 7. **Highlighting is lazy and budgeted**, so a large library does not pay a
@@ -487,15 +487,15 @@ The highlighter is **lazy and budgeted**, not precomputed at startup:
 - **`themes.toml` and `themes/*.toml` are different files.** The first is the
   selection index (`active = "…"`), the second are the definitions.
 - **`themes.toml` is written with `Durability::SensitiveConfig`**
-  (`src/ui/theme.rs:563-567`), so it is `0o600` on Unix and symlink writes
+  (`src/ui/theme.rs:551-560`), so it is `0o600` on Unix and symlink writes
   are rejected — stricter than a theme index needs, but it is the current
   behaviour.
 - **`SNP_THEME` is overloaded.** `dark`/`bright`/`light`/`auto` are legacy
   built-ins; *any other value* is interpreted as a filename in `themes/`
-  (`src/ui/theme.rs:697-728`). A typo therefore silently falls through to
+  (`src/ui/theme.rs:687-716`). A typo therefore silently falls through to
   the bundled default rather than erroring.
 - **`SNP_THEME=auto` reads `COLORFGBG`** and treats a `15;` or `7;` prefix
-  as a light terminal (`:701-706`).
+  as a light terminal (`:681-686`).
 - **The highlighter's keyword list is exact-match only.** `docker-compose`
   and `git.exe` are not in the 190-name list, so they render as plain text.
 - **A `#` inside a token is not a comment.** The comment rule requires the
@@ -515,4 +515,4 @@ The highlighter is **lazy and budgeted**, not precomputed at startup:
   names.** The former is the modal prompt UI; the latter is the grammar and
   expander. `src/utils/mod.rs:20-23` re-exports only the latter's helpers.
 - **`get_theme()` takes a read lock on every call.** The draw loop snapshots
-  it once per frame (`src/ui/mod.rs:977`); do not call it per span.
+  it once per frame (`src/ui/mod.rs:976`); do not call it per span.

@@ -62,37 +62,37 @@ service SnippetSync {
 
 The package is `snip_proto` (`snip-proto/proto/sync.proto:3`), so the fully
 qualified service name is `snip_proto.SnippetSync`
-(`snip-proto/src/snip_proto.rs:1330`).
+(`snip-proto/src/snip_proto.rs:1362`).
 
 ### The 11 RPCs
 
 | # | RPC | Request | Response | Server impl | Used by the `snip-it` client |
 |---|-----|---------|----------|-------------|-------------------------------|
-| 1 | `GetSnippets` | `GetSnippetsRequest` | `SnippetList` | `snip-sync/src/lib.rs:1070` | **No** |
-| 2 | `PushSnippets` | `PushSnippetsRequest` | `PushSnippetsResponse` | `snip-sync/src/lib.rs:1181` | Yes — `src/sync.rs:938` |
-| 3 | `Sync` | `SyncRequest` | `SyncResponse` | `snip-sync/src/lib.rs:1375` | Yes — `src/sync.rs:1011` |
-| 4 | `Health` | `HealthRequest` | `HealthResponse` | `snip-sync/src/lib.rs:982` | Yes — `src/sync.rs:1024` |
-| 5 | `Register` | `RegisterRequest` | `RegisterResponse` | `snip-sync/src/lib.rs:999` | Yes — `src/sync.rs:1059` |
-| 6 | `CreateLibrary` | `CreateLibraryRequest` | `CreateLibraryResponse` | `snip-sync/src/lib.rs:1641` | Yes — `src/sync.rs:1152` |
-| 7 | `ListLibraries` | `ListLibrariesRequest` | `ListLibrariesResponse` | `snip-sync/src/lib.rs:1698` | Yes — `src/sync.rs:1106` |
-| 8 | `DeleteLibrary` | `DeleteLibraryRequest` | `DeleteLibraryResponse` | `snip-sync/src/lib.rs:1759` | **No** |
-| 9 | `ListPremadeLibraries` | `ListPremadeLibrariesRequest` | `ListPremadeLibrariesResponse` | `snip-sync/src/lib.rs:1819` | Yes — `src/sync.rs:1187` |
-| 10 | `GetPremadeLibrary` | `GetPremadeLibraryRequest` | `GetPremadeLibraryResponse` | `snip-sync/src/lib.rs:1871` | Yes — `src/sync.rs:1220` |
-| 11 | `SearchPremadeLibraries` | `SearchPremadeLibrariesRequest` | `SearchPremadeLibrariesResponse` | `snip-sync/src/lib.rs:1943` | Yes — `src/sync.rs:1375` |
+| 1 | `GetSnippets` | `GetSnippetsRequest` | `SnippetList` | `snip-sync/src/lib.rs:1241` | **No** |
+| 2 | `PushSnippets` | `PushSnippetsRequest` | `PushSnippetsResponse` | `snip-sync/src/lib.rs:1351` | Yes — `src/sync.rs:994` |
+| 3 | `Sync` | `SyncRequest` | `SyncResponse` | `snip-sync/src/lib.rs:1558` | Yes — `src/sync.rs:1070` |
+| 4 | `Health` | `HealthRequest` | `HealthResponse` | `snip-sync/src/lib.rs:1117` | Yes — `src/sync.rs:1103` |
+| 5 | `Register` | `RegisterRequest` | `RegisterResponse` | `snip-sync/src/lib.rs:1134` | Yes — `src/sync.rs:1142` |
+| 6 | `CreateLibrary` | `CreateLibraryRequest` | `CreateLibraryResponse` | `snip-sync/src/lib.rs:1878` | Yes — `src/sync.rs:1242` |
+| 7 | `ListLibraries` | `ListLibrariesRequest` | `ListLibrariesResponse` | `snip-sync/src/lib.rs:1939` | Yes — `src/sync.rs:1188` |
+| 8 | `DeleteLibrary` | `DeleteLibraryRequest` | `DeleteLibraryResponse` | `snip-sync/src/lib.rs:2000` | **No** |
+| 9 | `ListPremadeLibraries` | `ListPremadeLibrariesRequest` | `ListPremadeLibrariesResponse` | `snip-sync/src/lib.rs:2060` | Yes — `src/sync.rs:1321` |
+| 10 | `GetPremadeLibrary` | `GetPremadeLibraryRequest` | `GetPremadeLibraryResponse` | `snip-sync/src/lib.rs:2112` | Yes — `src/sync.rs:1354` |
+| 11 | `SearchPremadeLibraries` | `SearchPremadeLibrariesRequest` | `SearchPremadeLibrariesResponse` | `snip-sync/src/lib.rs:2184` | Yes — `src/sync.rs:1398` |
 
 The server implements all 11. The client calls **9** — it never calls
 `GetSnippets` (it always uses the bidirectional `Sync`) and never calls
-`DeleteLibrary` (the client's `delete_library` at `src/library/manager.rs:442`
+`DeleteLibrary` (the client's `delete_library` at `src/library/manager.rs:496`
 is a *local* library delete, unrelated to the RPC).
 
 ### Generated Rust surface
 
 | Symbol | Location |
 |--------|----------|
-| `SnippetSyncClient<T>` | `snip-proto/src/snip_proto.rs:278` (module `snippet_sync_client` at `:267`) |
-| `SnippetSync` server trait | `snip-proto/src/snip_proto.rs:640` (module `snippet_sync_server` at `:629`) |
-| `SnippetSyncServer<T>` | `snip-proto/src/snip_proto.rs:721` |
-| `SERVICE_NAME` | `snip-proto/src/snip_proto.rs:1330` — `"snip_proto.SnippetSync"` |
+| `SnippetSyncClient<T>` | `snip-proto/src/snip_proto.rs:285` (module `snippet_sync_client` at `:285`) |
+| `SnippetSync` server trait | `snip-proto/src/snip_proto.rs:665` (module `snippet_sync_server` at `:654`) |
+| `SnippetSyncServer<T>` | `snip-proto/src/snip_proto.rs:753` |
+| `SERVICE_NAME` | `snip-proto/src/snip_proto.rs:1362` — `"snip_proto.SnippetSync"` |
 
 Every RPC becomes an `async fn` on the trait and a method on the client, with
 the RPC name converted to `snake_case` (`GetSnippets` → `get_snippets`).
@@ -170,12 +170,12 @@ Tombstone visibility differs by RPC:
 
 | RPC | `include_deleted` | Tombstones returned? | Site |
 |-----|-------------------|----------------------|------|
-| `GetSnippets` | `false` | **No** | `snip-sync/src/lib.rs:1137` |
-| `Sync` | `true` | **Yes** | `snip-sync/src/lib.rs:1557` |
+| `GetSnippets` | `false` | **No** | `snip-sync/src/lib.rs:1241` |
+| `Sync` | `true` | **Yes** | `snip-sync/src/lib.rs:1558` |
 
 The schema comment states this directly: *"Deletion tombstone. Tombstones are
 returned by Sync, not GetSnippets."*
-(`snip-proto/proto/sync.proto:114-115`.)
+(`snip-proto/proto/sync.proto:131`.)
 
 Deletion beats live content even when the tombstone carries an older
 timestamp — there is no resurrection. See [sync.md](sync.md).
@@ -206,7 +206,7 @@ Ok(crate::proto::Snippet {
 ```
 
 The server validates the two shapes separately
-(`snip-sync/src/lib.rs:869-977`):
+(`snip-sync/src/lib.rs:1003-1114`):
 
 | Condition | Limit applied |
 |-----------|---------------|
@@ -272,13 +272,13 @@ Server defaults and clamps:
 
 | RPC | `limit = 0` default | Clamp | Site |
 |-----|---------------------|-------|------|
-| `GetSnippets` | 100 | `clamp(1, MAX_REQUEST_LIMIT)` | `snip-sync/src/lib.rs:1128-1132` |
-| `Sync` | 1000 | `clamp(1, MAX_REQUEST_LIMIT)` | `snip-sync/src/lib.rs:1537-1541` |
+| `GetSnippets` | 100 | `clamp(1, MAX_REQUEST_LIMIT)` | `snip-sync/src/lib.rs:1299-1303` |
+| `Sync` | 1000 | `clamp(1, MAX_REQUEST_LIMIT)` | `snip-sync/src/lib.rs:1734-1738` |
 
-`MAX_REQUEST_LIMIT = 1000` (`snip-sync/src/lib.rs:117`).
+`MAX_REQUEST_LIMIT = 1000` (`snip-sync/src/lib.rs:143`).
 
 `has_more` is computed as `offset + page_len < total` **OR** the page was
-byte-truncated (`snip-sync/src/lib.rs:1168`, `:1536`) — a page that had
+byte-truncated (`snip-sync/src/lib.rs:1317`, `:1794`) — a page that had
 rows dropped for size still reports `has_more`, so the client does not stop
 early and lose data.
 
@@ -289,9 +289,9 @@ Three different fields carry the incremental-sync watermark, and they are
 
 | Field | Message | Used for |
 |-------|---------|----------|
-| `since` | `GetSnippetsRequest` (`:42`) | The download filter of the read-only `GetSnippets` RPC |
-| `last_sync_timestamp` | `SyncRequest` (`:71`) | The timestamp download filter **and** the watermark the client stores after a completed `Sync` |
-| `last_sync_sequence` | `SyncRequest` (`:86`) | The write-sequence download filter; zero means "no sequence cursor" |
+| `since` | `GetSnippetsRequest` (`:49`) | The download filter of the read-only `GetSnippets` RPC |
+| `last_sync_timestamp` | `SyncRequest` (`:81`) | The timestamp download filter **and** the watermark the client stores after a completed `Sync` |
+| `last_sync_sequence` | `SyncRequest` (`:96`) | The write-sequence download filter; zero means "no sequence cursor" |
 
 **The download filter is inclusive (`>=`), not exclusive (`>`).** The server
 SQL is:
@@ -346,8 +346,8 @@ rows is safe because merges are idempotent by snippet identity.
 **`last_sync_timestamp` does not gate the upload.** It selects the page of
 *returned* records; every record in `SyncRequest.local_snippets` is merged
 regardless of the watermark, using that record's own `updated_at` for
-conflict resolution (`snip-sync/src/lib.rs:1457-1509`,
-`snip-sync/src/db.rs:679`, `:647`).
+conflict resolution (`snip-sync/src/lib.rs:1639-1724`,
+`snip-sync/src/db.rs:1031-1045`).
 
 > The `.proto` schema comment is **correct**: *"Every local record is considered
 > for insertion or conflict resolution; `last_sync_timestamp` only selects the
@@ -372,7 +372,7 @@ let timestamp = if has_more {
 ```
 
 `get_latest_timestamp` is `MAX(visible_at)` over the library
-(`snip-sync/src/db.rs:804-819`). Advancing the watermark while records
+(`snip-sync/src/db.rs:1087-1092`). Advancing the watermark while records
 remain would silently skip them on the next incremental sync.
 
 ## Authentication
@@ -392,8 +392,8 @@ The remaining request messages (`CreateLibraryRequest`, `ListLibrariesRequest`,
 
 The server accepts the key from the authorization metadata first and falls
 back to the message field on every authenticated RPC — e.g.
-`snip-sync/src/lib.rs:1079` for `GetSnippets`, `:1169` for `PushSnippets`,
-`:1353` for `Sync`.
+`snip-sync/src/lib.rs:1250` for `GetSnippets`, `:1360` for `PushSnippets`,
+`:1564` for `Sync`.
 
 `RegisterResponse.api_key` (`snip-proto/proto/sync.proto:139`) is the **one
 exception** — that is where the key is *issued*.
@@ -402,22 +402,22 @@ exception** — that is where the key is *issued*.
 
 | Limit | Value | Where |
 |-------|-------|-------|
-| gRPC max message size (server) | 4 MiB | `snip-sync/src/lib.rs:113` — `DEFAULT_GRPC_MAX_MESSAGE_SIZE` |
-| Client request ceiling | 3.5 MiB (`3_584 * 1024`) | `src/sync.rs:46` — `DEFAULT_CLIENT_REQUEST_CEILING` |
-| Max records per page | 1000 | `snip-sync/src/lib.rs:117` — `MAX_REQUEST_LIMIT` |
-| Max command length (plaintext) | 1024 | `snip-sync/src/lib.rs:95` |
-| Max description length | 1024 | `snip-sync/src/lib.rs:103` |
-| Max tags | 50 | `snip-sync/src/lib.rs:104` |
-| Max tag length | 100 | `snip-sync/src/lib.rs:105` |
-| Max snippets per request | 10 000 | `snip-sync/src/lib.rs:109` — `DEFAULT_MAX_SYNC_SNIPPETS` (checked at `:1218` and `:1363`) |
+| gRPC max message size (server) | 4 MiB | `snip-sync/src/lib.rs:139` — `DEFAULT_GRPC_MAX_MESSAGE_SIZE` |
+| Client request ceiling | 3.5 MiB (`3_584 * 1024`) | `src/sync.rs:55` — `DEFAULT_CLIENT_REQUEST_CEILING` |
+| Max records per page | 1000 | `snip-sync/src/lib.rs:143` — `MAX_REQUEST_LIMIT` |
+| Max command length (plaintext) | 1024 | `snip-sync/src/lib.rs:107` |
+| Max description length | 1024 | `snip-sync/src/lib.rs:115` |
+| Max tags | 50 | `snip-sync/src/lib.rs:116` |
+| Max tag length | 100 | `snip-sync/src/lib.rs:117` |
+| Max snippets per request | 10 000 | `snip-sync/src/lib.rs:121` — `DEFAULT_MAX_SYNC_SNIPPETS` (checked at `:1574` and `:1574`) |
 | Max snippet ID length | 128 | `snip-sync/src/lib.rs:118` |
-| Max device ID length | 128 | `snip-sync/src/lib.rs:107` |
-| Max API key length | 512 | `snip-sync/src/lib.rs:108` |
+| Max device ID length | 128 | `snip-sync/src/lib.rs:119` |
+| Max API key length | 512 | `snip-sync/src/lib.rs:120` |
 
 The client ceiling is deliberately **below** the server's 4 MiB limit. The
 client measures its request with Prost's `encoded_len()` — not a character
 count — so the encoded size is what it bounds
-(`src/sync.rs:1496-1531`).
+(`src/sync.rs:1667-1683`).
 
 ## Code Generation
 
@@ -499,9 +499,9 @@ publishes. See `RELEASING.md` and `CONTRIBUTING.md`.
 | `snip-proto/Cargo.toml` | Crate manifest; **no** `build.rs`, no `protoc` in the build |
 | `src/lib.rs:43` | `pub(crate) use snip_proto as proto;` — the client's alias |
 | `src/sync.rs` | The client: 9 RPCs, the retry macro, the byte ceiling |
-| `src/sync_commands.rs:423-437` | `From<&Snippet> for ProtoSnippet` — what reaches the wire |
+| `src/sync_commands.rs:462-474` | `From<&Snippet> for ProtoSnippet` — what reaches the wire |
 | `snip-sync/src/lib.rs` | The server: all 11 RPCs, validation, paging |
-| `snip-sync/src/db.rs:165-210` | The `>=` download filter |
+| `snip-sync/src/db.rs:121-139` | The `>=` download filter |
 
 ## Invariants
 
@@ -563,5 +563,5 @@ publishes. See `RELEASING.md` and `CONTRIBUTING.md`.
   and excluding them for `GetSnippets`.
 - **The `encrypted` flag is not set by the generic conversion.**
   `From<&Snippet> for ProtoSnippet` always sets `encrypted: false`
-  (`src/sync_commands.rs:434`); the encrypted form is built explicitly in
-  `src/sync.rs:1408-1418`.
+  (`src/sync_commands.rs:462`); the encrypted form is built explicitly in
+  `src/sync.rs:1566-1576`.

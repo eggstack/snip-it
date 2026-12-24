@@ -1,4 +1,4 @@
-//! Destination permission policy tests (Phase 11H Workstream D).
+//! Destination permission policy tests.
 //!
 //! Verifies that `snp restore` applies the destination permission
 //! policy uniformly across all artifact kinds:

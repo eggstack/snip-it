@@ -1,4 +1,4 @@
-# Security Audit — Phase 10
+# Security Audit
 
 > **ARCHIVED — historical snapshot. Do not treat as a current contract.**
 > Frozen as of 2026-07-22 (pre-EggServe / pre-eggfetch). Current posture lives in
@@ -9,10 +9,10 @@
 
 > Historical snapshot as of 2026-07-22 (pre-EggServe / pre-eggfetch). Frozen —
 > do not continuously patch. Current posture lives in `SECURITY.md`,
-> `docs/THREAT_MODEL.md`, and `CHANGELOG.md` (Plans 017–020: lean
-> `eggfetch-core` client updater vs external-`curl` server updater, direct
-> EggServe HTTP leaf). Journal path below is stale: journals live in
-> `<config>/.transaction/` as `txn-<uuid>.toml`.
+> `docs/THREAT_MODEL.md`, and `CHANGELOG.md` (lean `eggfetch-core` client
+> updater vs external-`curl` server updater, direct EggServe HTTP leaf).
+> Journal path below is stale: journals live in `<config>/.transaction/` as
+> `txn-<uuid>.toml`.
 
 **Date:** 2026-07-22
 **Scope:** snp client, snip-sync server (transport), auto-sync subsystem, encryption, backup/restore, self-update
@@ -191,7 +191,7 @@ The `validate_target` function (`src/utils/atomic.rs:107-161`) rejects:
 
 | Gap | Severity | Description |
 |---|---|---|
-| Restore path traversal | **Mitigated (Phase 10)** | `restore_cmd.rs` now validates that restored files resolve within the config directory. Path entries like `../../etc/passwd` in a crafted backup are rejected. |
+| Restore path traversal | **Mitigated** | `restore_cmd.rs` now validates that restored files resolve within the config directory. Path entries like `../../etc/passwd` in a crafted backup are rejected. |
 | Self-update archive extraction | Not applicable | The client no longer installs standalone release archives; updates are delegated to Cargo or Homebrew. |
 | Pending lock temp file | Low | The pending lock temp file does not use `O_EXCL` explicitly. Mitigation: UUID-based naming makes collision astronomically unlikely, and the file is written atomically. |
 
@@ -420,7 +420,7 @@ By design, snippet commands execute as-is with no sanitization or guardrails. Th
 
 | Gap | Severity | Description | Mitigation |
 |---|---|---|---|
-| Manifest path traversal | **Mitigated (Phase 10)** | `entry.path` in backup manifest is joined with backup dir. A crafted backup could contain `../../` paths in the `path` field. | Path validation in `restore_cmd.rs` now rejects entries that resolve outside the config directory. Checksum verification ensures manifest integrity. |
+| Manifest path traversal | **Mitigated** | `entry.path` in backup manifest is joined with backup dir. A crafted backup could contain `../../` paths in the `path` field. | Path validation in `restore_cmd.rs` now rejects entries that resolve outside the config directory. Checksum verification ensures manifest integrity. |
 | No encryption of backups | Low | Backup files are stored in plaintext on disk. | Backups are local files under user control. Secrets (API keys) are redacted by default. |
 
 ---

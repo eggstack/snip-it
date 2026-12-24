@@ -329,7 +329,6 @@ fn process_snippet(snippet: &Snippet, copy: bool) -> SnipResult<crate::ProcessRe
         let shell = get_shell();
         let timeout = get_timeout(TimeoutPolicy::NoDefault);
 
-        // Use unified spawn_and_wait_execution for consistent outcome mapping.
         let result = spawn_and_wait_execution(&shell, &final_command, timeout, None);
 
         record_execution_result(snippet, &final_command, &result, None);

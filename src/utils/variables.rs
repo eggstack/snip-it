@@ -126,10 +126,8 @@ fn extract_choices(choice_content: &str) -> Option<Vec<String>> {
     let mut i = 0;
 
     while i + 1 < len {
-        // Look for `|_` opener
         if bytes[i] == b'|' && bytes[i + 1] == b'_' {
             i += 2; // skip `|_`
-            // Find the matching `_|`
             let start = i;
             let mut found = false;
             while i + 1 < len {
@@ -143,7 +141,6 @@ fn extract_choices(choice_content: &str) -> Option<Vec<String>> {
                 i += 1;
             }
             if !found {
-                // Malformed — unclosed choice
                 return None;
             }
         } else {
@@ -258,7 +255,6 @@ fn extract_variable_tokens(command: &str) -> Vec<VariableToken> {
                                 content: content.clone(),
                             }
                         } else {
-                            // Malformed choice syntax — fall back to default value
                             VariableToken {
                                 name,
                                 kind: TokenKind::DefaultValue(default_val),
@@ -285,7 +281,6 @@ fn extract_variable_tokens(command: &str) -> Vec<VariableToken> {
                         content: content.clone(),
                     }
                 };
-                // Skip empty variable names (e.g., bare `<>`)
                 if !token.name.is_empty() {
                     tokens.push(token);
                 }
@@ -358,7 +353,6 @@ pub fn parse_variables_diagnostics(command: &str) -> (Vec<Variable>, Vec<Variabl
             continue;
         }
         if c == '<' {
-            // Found an unescaped '<' — scan to matching '>'
             let start_pos = scan_pos;
             let mut depth = 1;
             let mut inner = String::new();
@@ -424,9 +418,7 @@ pub fn parse_variables_diagnostics(command: &str) -> (Vec<Variable>, Vec<Variabl
                 let name = full[..eq_pos].trim().to_string();
                 let default_val = full[eq_pos + 1..].trim().to_string();
                 if !default_val.is_empty() && default_val.starts_with("|_") {
-                    // Looks like choice syntax — validate it
                     if default_val.ends_with("||") {
-                        // Check that extract_choices can parse it
                         if extract_choices(&default_val).is_none() {
                             diagnostics.push(VariableDiagnostic {
                                 severity: DiagnosticSeverity::Warning,
@@ -451,7 +443,6 @@ pub fn parse_variables_diagnostics(command: &str) -> (Vec<Variable>, Vec<Variabl
                             });
                         }
                     } else if !default_val.ends_with("_|") || default_val == "|_" {
-                        // Starts with `|_` but doesn't close properly
                         diagnostics.push(VariableDiagnostic {
                             severity: DiagnosticSeverity::Warning,
                             message: format!("Unclosed choice syntax for variable '{name}'"),
@@ -468,7 +459,6 @@ pub fn parse_variables_diagnostics(command: &str) -> (Vec<Variable>, Vec<Variabl
         scan_pos += c.len_utf8();
     }
 
-    // Check for duplicate variable names
     for token in &tokens {
         let count = seen_names.entry(token.name.clone()).or_insert(0);
         *count += 1;
@@ -1453,7 +1443,7 @@ mod tests {
     }
 
     // ========================================================================
-    // Workstream G: Comprehensive choice variable unit tests
+    // Comprehensive choice variable unit tests
     // ========================================================================
 
     #[test]
@@ -1670,7 +1660,7 @@ mod tests {
     }
 
     // ========================================================================
-    // Workstream F: Parser diagnostics tests
+    // Parser diagnostics tests
     // ========================================================================
 
     #[test]

@@ -41,7 +41,7 @@ explicit or omitted, `new_cmd.rs:558-563`).
 1. **Guard stdin-mode preconditions** — description required
    (`new_cmd.rs:552-557`); tags must not use the prompt sentinel
    (`new_cmd.rs:558-563`).
-2. **Resolve `CommandSource`** (`new_cmd.rs:565-577`): `Stdin` / `File` /
+2. **Resolve `CommandSource`** (`new_cmd.rs:73-86`): `Stdin` / `File` /
    `Editor` / `MultilinePrompt` / `Positional` / `InteractivePrompt`
    (the enum at `new_cmd.rs:73`).
 3. **Acquire command data before touching library state** — malformed
@@ -50,38 +50,38 @@ explicit or omitted, `new_cmd.rs:558-563`).
    - File → `read_file_command` (`new_cmd.rs:196`);
    - Editor → `read_editor_command` (`new_cmd.rs:427`);
    - Multiline → `read_multiline_command` (`new_cmd.rs:514`);
-   - Prompt/Positional → colored `Command>` line (`new_cmd.rs:518`).
+   - Prompt/Positional → colored `Command>` line (`src/commands/new_cmd.rs:518-530`).
    - All exact sources share `validate_exact_command_bytes`
      (`new_cmd.rs:131`): 16 MiB cap (`MAX_COMMAND_STDIN_BYTES`,
      `new_cmd.rs:11`), UTF-8, no NUL, non-blank
-     (`new_cmd.rs:135-171`). Accepted bytes are never modified (trailing
+     (`src/commands/new_cmd.rs:131-174`). Accepted bytes are never modified (trailing
      newlines preserved).
 4. **Resolve description** (flag or `Description>` prompt,
-   `new_cmd.rs:609-612`) and **tags** (`parse_tags` splits on
+   `src/commands/new_cmd.rs:609-612`) and **tags** (`parse_tags` splits on
    space/comma, `new_cmd.rs:532`, applied at `new_cmd.rs:614-618`).
 5. **Resolve the destination** (`new_cmd.rs:620-631`): the fallback is
    `--config` or the primary library file under
    `<libraries_dir>/<library>.toml`; the target is
    `get_library_path(library)` → `load_library(path)`, else
    `load_snippets(fallback)`.
-6. **Create and stamp** (`new_cmd.rs:633-641`): `Snippet::new(description,
-   command, tags)` (`src/library/model.rs:231`, which rejects an empty
+6. **Create and stamp** (`src/commands/new_cmd.rs:635-642`): `Snippet::new(description,
+   command, tags)` (`snip-format/src/lib.rs:129-134`, which rejects an empty
    command or description), then stamp `device_id` from the sync settings
-   (the server rejects device-less snippets, `new_cmd.rs:634-640`).
-7. **Persist** (`new_cmd.rs:643-647`): `save_library` or `save_snippets`.
+   (the server rejects device-less snippets, `src/commands/new_cmd.rs:636-642`).
+7. **Persist** (`src/commands/new_cmd.rs:646-656`): `save_library` or `save_snippets`.
 8. **Notify** `notify_mutation(SnippetCreate, User)` after the commit
-   (`new_cmd.rs:650-653`); print `Snippet added` (`new_cmd.rs:655`).
+   (`src/commands/new_cmd.rs:658-661`); print `Snippet added` (`src/commands/new_cmd.rs:663`).
 
 ## The six command sources
 
 | Source | Flag | Byte-exact? | Notes |
 |--------|------|-------------|-------|
 | `Stdin` | `--command-stdin` | Yes | `read_command_stdin` (`new_cmd.rs:178`) reads at most `MAX + 1` bytes and never trims or appends a newline |
-| `File` | `--from-file PATH` | Yes | `read_file_command` (`new_cmd.rs:196`): the resolved path must be a regular file; symlinks are followed and their targets validated; directories, FIFOs, sockets, and device nodes are rejected (`new_cmd.rs:208-220`) |
+| `File` | `--from-file PATH` | Yes | `read_file_command` (`new_cmd.rs:196`): the resolved path must be a regular file; symlinks are followed and their targets validated; directories, FIFOs, sockets, and device nodes are rejected (`new_cmd.rs:196-233`) |
 | `Editor` | `--editor` | Yes | `read_editor_command` (`new_cmd.rs:427`) |
 | `MultilinePrompt` | `--multiline` | **No** | `read_multiline_from` (`new_cmd.rs:485`) terminates on two consecutive blank lines; the terminator is consumed and trailing blank lines are unrepresentable |
 | `Positional` | `COMMAND` | Yes (as given) | An empty positional falls back to the `Command>` prompt (`new_cmd.rs:596-606`) |
-| `InteractivePrompt` | – | No (trimmed) | `read_prompt_line` trims the input (`new_cmd.rs:529`) |
+| `InteractivePrompt` | – | No (trimmed) | `read_prompt_line` trims the input (`src/commands/new_cmd.rs:518-530`) |
 
 ## The editor stack
 
@@ -104,29 +104,29 @@ explicit or omitted, `new_cmd.rs:558-563`).
 ## Mutation vs read-only
 
 Mutating. Writes one library file through `save_library`
-(`src/library/persistence.rs:258`) or `save_snippets`
-(`src/commands/mod.rs:248`), both of which call
+(`src/library/persistence.rs:257`) or `save_snippets`
+(`src/commands/mod.rs:299`), both of which call
 `gate_mutation_on_interrupted_transactions()` and then
 `acquire_local_data_lock()` internally
-(`src/library/persistence.rs:266-274`, `src/commands/mod.rs:254-260`).
+(`src/library/persistence.rs:265-273`, `src/commands/mod.rs:302-308`).
 
 `new` also resolves the target through the **mutating**
-`get_library_path` (`new_cmd.rs:626`) and `init_library_manager`
-(`new_cmd.rs:621`), so it can migrate a legacy single-file checkout.
+`get_library_path` (`new_cmd.rs:627`) and `init_library_manager`
+(`src/commands/new_cmd.rs:621-625`), so it can migrate a legacy single-file checkout.
 
 ## Auto-sync trigger
 
 `notify_mutation(MutationKind::SnippetCreate, MutationOrigin::User)`
-(`new_cmd.rs:650-653`), reported via `report_notification_result`. No
+(`new_cmd.rs:658-661`), reported via `report_notification_result`. No
 explicit sync here; the detached worker picks it up.
 
-`src/main.rs:989` classifies `Commands::New(_)` as a mutation command
+`src/main.rs:1027` classifies `Commands::New(_)` as a mutation command
 (`StartupRecoveryPolicy::Allow` + `StartupServices::Logging`).
 
 ## Tokio runtime
 
 `new` is a local-only command: it never initializes the global Tokio
-runtime and `src/main.rs:493-505` passes no runtime.
+runtime and `src/main.rs:519-531` passes no runtime.
 
 ## Error / exit mapping
 
@@ -136,15 +136,15 @@ runtime and `src/main.rs:493-505` passes no runtime.
 - stdin without description (`new_cmd.rs:552`); tag prompt with stdin
   (`new_cmd.rs:558`).
 - Oversized / non-UTF-8 / NUL / empty input, labeled by
-  `CommandSourceKind` (`new_cmd.rs:110-117`): `stdin`, `file`, or
+  `CommandSourceKind` (`new_cmd.rs:104-108`): `stdin`, `file`, or
   `editor`.
 - Directory or non-regular file for `--from-file` (`new_cmd.rs:208-220`);
   missing file (`new_cmd.rs:198-206`).
 - Editor not found (`new_cmd.rs:251`, `new_cmd.rs:279`, `new_cmd.rs:349`)
   or editor exited non-zero (`new_cmd.rs:455`).
-- Library not found (`src/commands/mod.rs:102` in `get_library_path`).
+- Library not found (`src/commands/mod.rs:93` in `get_library_path`).
 - Empty command or description from `Snippet::new`
-  (`src/library/model.rs:232-243`).
+  (`snip-format/src/lib.rs:124-149`).
 
 ## Key invariants
 
@@ -163,7 +163,7 @@ runtime and `src/main.rs:493-505` passes no runtime.
 - `--multiline` is not byte-exact. Use `--command-stdin`, `--from-file`,
   or `--editor` when full fidelity is required (`new_cmd.rs:509-513`).
 - The six sources are not all clap-exclusive with each other: `--multiline`
-  and `--from-file` do not conflict (`new_cmd.rs:35-55`), so
+  and `--from-file` do not conflict (`src/commands/new_cmd.rs:53`), so
   `snp new --multiline --from-file PATH` is accepted and `--from-file`
   silently wins, because the source resolution order is
   stdin → file → editor → multiline → positional → prompt
@@ -174,7 +174,7 @@ runtime and `src/main.rs:493-505` passes no runtime.
   the positional path preserves the string as given, the prompt path
   trims it (`new_cmd.rs:529`).
 - `new` never sets the `output` field; a new snippet always starts with
-  an empty output (`src/library/model.rs:250`).
+  an empty output (`snip-format/src/lib.rs:141`).
 - `get_library_path` is the mutating resolver, so `snp new` can migrate a
   legacy checkout even before it writes the snippet.
 
@@ -191,12 +191,12 @@ runtime and `src/main.rs:493-505` passes no runtime.
   `resolve_editor_spec`.
 - `src/auto_sync/notification.rs` — `notify_mutation` and
   `report_notification_result`.
-- `src/main.rs` — dispatch (`src/main.rs:493-505`).
+- `src/main.rs` — dispatch (`src/main.rs:519-531`).
 
 ## File / line references
 
-- `NewArgs`: `src/commands/new_cmd.rs:18`; `CommandSource`: `:73`
-- `validate_exact_command_bytes`: `:131`; `read_command_stdin`: `:178`
-- `read_file_command`: `:196`; editor stack: `:245-475`
-- `read_multiline_from`: `:485`; `run`: `:541`
-- notify: `:650`; tests: `:659-920`
+- `NewArgs`: `src/commands/new_cmd.rs:18`; `CommandSource`: `src/commands/new_cmd.rs:73`
+- `validate_exact_command_bytes`: `src/commands/new_cmd.rs:131`; `read_command_stdin`: `src/commands/new_cmd.rs:178`
+- `read_file_command`: `src/commands/new_cmd.rs:196`; editor stack: `src/commands/new_cmd.rs:427-475`
+- `read_multiline_from`: `src/commands/new_cmd.rs:485`; `run`: `src/commands/new_cmd.rs:541`
+- notify: `src/commands/new_cmd.rs:658-661`; tests: `src/commands/new_cmd.rs:667-928`

@@ -383,7 +383,6 @@ pub fn atomic_replace(
     let target_existed = target.exists();
     validate_target(target, options.reject_symlink)?;
 
-    // Snapshot original permissions before we write.
     let original_mode: Option<u32> = if options.preserve_permissions && target_existed {
         #[cfg(unix)]
         {
@@ -401,7 +400,6 @@ pub fn atomic_replace(
     let tmp_path = parent.join(format!("{}.tmp", uuid::Uuid::new_v4()));
     let guard = crate::utils::tempfile_guard::TempFileGuard::new(tmp_path.clone());
 
-    // Create temp file with appropriate permissions.
     {
         let mut opts = fs::OpenOptions::new();
         opts.write(true).create_new(true);
@@ -419,7 +417,6 @@ pub fn atomic_replace(
         file.write_all(bytes)
             .map_err(|e| SnipError::io_error("write temp file", &tmp_path, e))?;
 
-        // Flush to kernel buffer.
         file.flush()
             .map_err(|e| SnipError::io_error("flush temp file", &tmp_path, e))?;
 
@@ -434,12 +431,10 @@ pub fn atomic_replace(
         }
     }
 
-    // Atomic rename.
     fs::rename(&tmp_path, target)
         .map_err(|e| SnipError::io_error("atomic rename file", target, e))?;
     guard.persist();
 
-    // Restore original permissions if requested.
     if let Some(mode) = original_mode {
         #[cfg(unix)]
         {
@@ -456,7 +451,6 @@ pub fn atomic_replace(
         }
     }
 
-    // Sync parent directory.
     let parent_sync_supported = sync_parent_dir(&parent, target, options.durability)?;
 
     Ok(AtomicWriteReport {

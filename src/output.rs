@@ -124,7 +124,6 @@ pub fn sanitize_for_terminal(input: &str) -> String {
 
     while let Some(c) = chars.next() {
         match c {
-            // ESC — start of escape sequence
             '\x1b' => match chars.next() {
                 None => break,
                 Some('[') => {
@@ -133,11 +132,9 @@ pub fn sanitize_for_terminal(input: &str) -> String {
                     while matches!(chars.peek(), Some('\x30'..='\x3f')) {
                         chars.next();
                     }
-                    // Skip intermediate bytes (0x20-0x2F)
                     while matches!(chars.peek(), Some('\x20'..='\x2f')) {
                         chars.next();
                     }
-                    // Skip final byte (0x40-0x7E)
                     if matches!(chars.peek(), Some('\x40'..='\x7e')) {
                         chars.next();
                     }
@@ -159,16 +156,11 @@ pub fn sanitize_for_terminal(input: &str) -> String {
                         }
                     }
                 }
-                // Other escape: ESC + char already consumed; drop both.
                 Some(_) => {}
             },
-            // Preserve newline and tab
             '\n' | '\t' => result.push(c),
-            // Strip other C0 control characters (0x00-0x1F except \n \t)
             '\x00'..='\x08' | '\x0b' | '\x0c' | '\x0e'..='\x1f' => {}
-            // Strip DEL
             '\x7f' => {}
-            // Strip C1 control characters (0x80-0x9F)
             '\u{0080}'..='\u{009f}' => {}
             _ => result.push(c),
         }

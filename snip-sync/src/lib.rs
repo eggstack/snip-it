@@ -275,7 +275,7 @@ pub struct Config {
     pub request_timeout_secs: u64,
     pub grpc_max_message_size: u32,
     pub rate_limit_per_minute: u32,
-    /// Global per-minute ceiling on account creation, across all peers.
+    /// Global per-minute ceiling on account creation; zero means registration is closed.
     pub register_per_minute: u32,
     /// Global per-minute ceiling on failed `/metrics` authentications.
     pub metrics_auth_failures_per_minute: u32,
@@ -389,6 +389,33 @@ fn check_config_permissions(path: &std::path::Path) {
     }
 }
 
+/// Resolve daemon row quotas before opening the database.
+pub fn account_row_limits_from_env(
+    env: &impl Fn(&str) -> Option<String>,
+) -> Result<db::AccountRowLimits, ConfigLoadError> {
+    use std::num::NonZeroU32;
+    let hosted = parse_bool_env(env, "SNIP_SYNC_HOSTED")?.unwrap_or(false);
+    let limit = |name, hosted_default| {
+        let value: Option<u32> = parse_env(env, name)?;
+        match value.or(hosted.then_some(hosted_default)) {
+            None => Ok(None),
+            Some(value) => {
+                NonZeroU32::new(value)
+                    .map(Some)
+                    .ok_or_else(|| ConfigLoadError::InvalidRange {
+                        name,
+                        value: value.to_string(),
+                        reason: "must be positive".into(),
+                    })
+            }
+        }
+    };
+    Ok(db::AccountRowLimits {
+        libraries: limit("SNIP_SYNC_MAX_ACCOUNT_LIBRARIES", 20)?,
+        snippets: limit("SNIP_SYNC_MAX_ACCOUNT_SNIPPET_ROWS", 2_000)?,
+    })
+}
+
 impl Config {
     pub fn load() -> Result<Self, ConfigLoadError> {
         let config_path = paths::config_path();
@@ -429,6 +456,25 @@ impl Config {
         };
 
         let server = config_file.server.unwrap_or_default();
+
+        let hosted = parse_bool_env(env, "SNIP_SYNC_HOSTED")?.unwrap_or(false);
+        let open_registration =
+            parse_bool_env(env, "SNIP_SYNC_OPEN_REGISTRATION")?.unwrap_or(!hosted);
+        let register_per_minute = parse_env(env, "REGISTER_PER_MINUTE")?
+            .or(server
+                .rate_limit
+                .as_ref()
+                .and_then(|r| r.register_per_minute))
+            .unwrap_or(DEFAULT_REGISTER_PER_MINUTE);
+        if register_per_minute == 0 {
+            return Err(ConfigLoadError::InvalidRange {
+                name: "REGISTER_PER_MINUTE",
+                value: register_per_minute.to_string(),
+                reason:
+                    "must be nonzero; use SNIP_SYNC_OPEN_REGISTRATION=false to close registration"
+                        .into(),
+            });
+        }
 
         let config = Self {
             grpc_host: env("GRPC_HOST")
@@ -501,12 +547,11 @@ impl Config {
                     .as_ref()
                     .and_then(|r| r.requests_per_minute))
                 .unwrap_or(DEFAULT_RATE_LIMIT_PER_MINUTE),
-            register_per_minute: parse_env(env, "REGISTER_PER_MINUTE")?
-                .or(server
-                    .rate_limit
-                    .as_ref()
-                    .and_then(|r| r.register_per_minute))
-                .unwrap_or(DEFAULT_REGISTER_PER_MINUTE),
+            register_per_minute: if open_registration {
+                register_per_minute
+            } else {
+                0
+            },
             metrics_auth_failures_per_minute: parse_env(env, "METRICS_AUTH_FAILURES_PER_MINUTE")?
                 .or(server
                     .rate_limit
@@ -638,17 +683,6 @@ impl Config {
             return Err(ConfigLoadError::InvalidRange {
                 name: "RATE_LIMIT_PER_MINUTE",
                 value: self.rate_limit_per_minute.to_string(),
-                reason: "must be nonzero".into(),
-            });
-        }
-        // Zero is a hard error, not "unlimited": a zero registration budget
-        // makes account creation impossible, and a zero metrics-failure budget
-        // makes the second failed scrape return 429 forever. Both are almost
-        // certainly operator mistakes.
-        if self.register_per_minute == 0 {
-            return Err(ConfigLoadError::InvalidRange {
-                name: "REGISTER_PER_MINUTE",
-                value: self.register_per_minute.to_string(),
                 reason: "must be nonzero".into(),
             });
         }
@@ -1106,6 +1140,12 @@ impl SnippetSync for SnipSyncService {
         self.record_request("register");
         tracing::info!(request_id = %request_id, "Register request");
 
+        if self.config.register_per_minute == 0 {
+            self.record_request_duration("register", start);
+            self.record_request_finished("register", false);
+            return Err(Status::permission_denied("Registration is closed"));
+        }
+
         // Use peer IP address for rate limiting (device_id is client-controlled).
         // Tonic populates request.extensions() with a `TcpConnectInfo` holding
         // the peer socket address.
@@ -1248,7 +1288,6 @@ impl SnippetSync for SnipSyncService {
             req.library_id
         };
 
-        // Update observer with authenticated identity after resolution.
         self.update_request_ids(
             "get_snippets",
             Some(user_id.clone()),
@@ -1359,7 +1398,6 @@ impl SnippetSync for SnipSyncService {
             req.library_id
         };
 
-        // Update observer with authenticated identity after resolution.
         self.update_request_ids(
             "push_snippets",
             Some(user_id.clone()),
@@ -1455,6 +1493,20 @@ impl SnippetSync for SnipSyncService {
                         library_id = %library_id,
                         "Snippet rejected: id already exists under a different user or library"
                     );
+                }
+                Err(e) if e.is_account_row_limit() => {
+                    if let Err(error) = tx.rollback().await {
+                        self.record_db_error();
+                        tracing::error!(request_id = %request_id, %error, "Quota rollback failed");
+                        self.record_request_duration("push_snippets", start);
+                        self.record_request_finished("push_snippets", false);
+                        return Err(Status::internal("Internal error"));
+                    }
+                    self.record_request_duration("push_snippets", start);
+                    self.record_request_finished("push_snippets", false);
+                    return Err(Status::resource_exhausted(
+                        "Account snippet row limit reached",
+                    ));
                 }
                 Err(e) => {
                     tracing::warn!(
@@ -1562,7 +1614,6 @@ impl SnippetSync for SnipSyncService {
             req.library_id
         };
 
-        // Update observer with authenticated identity after resolution.
         self.update_request_ids(
             "sync",
             Some(user_id.clone()),
@@ -1627,6 +1678,20 @@ impl SnippetSync for SnipSyncService {
                         "Snippet skipped: id already exists under a different user or library"
                     );
                     skipped_ids.push(snippet.id.clone());
+                }
+                Err(e) if e.is_account_row_limit() => {
+                    if let Err(error) = tx.rollback().await {
+                        self.record_db_error();
+                        tracing::error!(request_id = %request_id, %error, "Quota rollback failed");
+                        self.record_request_duration("sync", start);
+                        self.record_request_finished("sync", false);
+                        return Err(Status::internal("Internal error"));
+                    }
+                    self.record_request_duration("sync", start);
+                    self.record_request_finished("sync", false);
+                    return Err(Status::resource_exhausted(
+                        "Account snippet row limit reached",
+                    ));
                 }
                 Err(e) => {
                     // A database error is an infrastructure failure, not a
@@ -1843,6 +1908,10 @@ impl SnippetSync for SnipSyncService {
             Err(db::DbError::Conflict(msg)) => {
                 self.record_request_duration("create_library", start);
                 Err(Status::already_exists(msg))
+            }
+            Err(e) if e.is_account_row_limit() => {
+                self.record_request_duration("create_library", start);
+                Err(Status::resource_exhausted("Account library limit reached"))
             }
             Err(db::DbError::Validation(msg)) => {
                 self.record_request_duration("create_library", start);
@@ -2227,6 +2296,141 @@ mod tests {
             push_fail_after: Arc::new(std::sync::atomic::AtomicU32::new(u32::MAX)),
             push_fail_counter: Arc::new(std::sync::atomic::AtomicU32::new(0)),
         }
+    }
+
+    #[test]
+    fn account_row_limit_profiles_validate_before_opening_database() {
+        let private = account_row_limits_from_env(&|_| None).unwrap();
+        assert_eq!(private.libraries, None);
+        assert_eq!(private.snippets, None);
+        let hosted = account_row_limits_from_env(&|name| match name {
+            "SNIP_SYNC_HOSTED" => Some("true".into()),
+            "SNIP_SYNC_MAX_ACCOUNT_SNIPPET_ROWS" => Some("150".into()),
+            _ => None,
+        })
+        .unwrap();
+        assert_eq!(hosted.libraries.map(std::num::NonZeroU32::get), Some(20));
+        assert_eq!(hosted.snippets.map(std::num::NonZeroU32::get), Some(150));
+        assert!(
+            account_row_limits_from_env(&|name| {
+                (name == "SNIP_SYNC_MAX_ACCOUNT_LIBRARIES").then(|| "0".into())
+            })
+            .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn grpc_account_row_limit_rolls_back_push_and_sync_batches() {
+        use snip_proto::snippet_sync_client::SnippetSyncClient;
+        use std::num::NonZeroU32;
+        let mut service = setup_test_service().await;
+        service.db = Arc::new(
+            Database::connect("sqlite::memory:", 5)
+                .await
+                .unwrap()
+                .with_account_row_limits(db::AccountRowLimits {
+                    libraries: NonZeroU32::new(1),
+                    snippets: NonZeroU32::new(1),
+                }),
+        );
+        let (addr, server, _) = crate::test_helpers::start_test_server(service).await;
+        tokio::time::timeout(Duration::from_secs(15), async {
+            let mut client = SnippetSyncClient::connect(format!("http://{addr}"))
+                .await
+                .unwrap();
+            let api_key = client
+                .register(RegisterRequest {
+                    device_id: "quota-test".into(),
+                })
+                .await
+                .unwrap()
+                .into_inner()
+                .api_key;
+            let err = client
+                .create_library(CreateLibraryRequest {
+                    api_key: api_key.clone(),
+                    name: "extra".into(),
+                })
+                .await
+                .unwrap_err();
+            assert_eq!(err.code(), tonic::Code::ResourceExhausted);
+
+            let rows = || {
+                vec![
+                    proto_snippet("quota-one", 100),
+                    proto_snippet("quota-two", 100),
+                ]
+            };
+            let err = client
+                .push_snippets(PushSnippetsRequest {
+                    api_key: api_key.clone(),
+                    snippets: rows(),
+                    library_id: String::new(),
+                })
+                .await
+                .unwrap_err();
+            assert_eq!(err.code(), tonic::Code::ResourceExhausted);
+            let err = client
+                .sync(SyncRequest {
+                    api_key: api_key.clone(),
+                    local_snippets: rows(),
+                    last_sync_timestamp: 0,
+                    last_sync_sequence: 0,
+                    library_id: String::new(),
+                    limit: 20,
+                    offset: 0,
+                })
+                .await
+                .unwrap_err();
+            assert_eq!(err.code(), tonic::Code::ResourceExhausted);
+            let rows = client
+                .get_snippets(GetSnippetsRequest {
+                    api_key: api_key.clone(),
+                    library_id: String::new(),
+                    limit: 20,
+                    offset: 0,
+                    since: 0,
+                })
+                .await
+                .unwrap()
+                .into_inner()
+                .snippets;
+            assert!(rows.is_empty());
+            let final_write = client
+                .push_snippets(PushSnippetsRequest {
+                    api_key,
+                    snippets: vec![proto_snippet("quota-new", 100)],
+                    library_id: String::new(),
+                })
+                .await
+                .unwrap()
+                .into_inner();
+            assert!(final_write.success);
+        })
+        .await
+        .unwrap();
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn closed_registration_preserves_existing_accounts() {
+        let mut service = setup_test_service().await;
+        let existing = register_test_user(&service).await;
+        service.config.register_per_minute = 0;
+
+        let denied = service
+            .register(Request::new(RegisterRequest {
+                device_id: "new-device".into(),
+            }))
+            .await
+            .unwrap_err();
+        assert_eq!(denied.code(), tonic::Code::PermissionDenied);
+        assert!(
+            service
+                .authenticate_and_rate_limit(&existing, "test-peer")
+                .await
+                .is_ok()
+        );
     }
 
     pub async fn register_test_user(service: &SnipSyncService) -> String {
@@ -3498,6 +3702,31 @@ mod tests {
             ConfigLoadError::InvalidRange { name, .. } => assert_eq!(name, "REQUEST_TIMEOUT_SECS"),
             other => panic!("expected InvalidRange, got: {other}"),
         }
+    }
+
+    #[test]
+    fn hosted_enrollment_fails_closed_unless_explicitly_opened() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "[server.rate_limit]\nregister_per_minute = 3\n").unwrap();
+        let load = |hosted: Option<&str>, open: Option<&str>| {
+            Config::load_from(&path, &|name| match name {
+                "SNIP_SYNC_HOSTED" => hosted.map(str::to_owned),
+                "SNIP_SYNC_OPEN_REGISTRATION" => open.map(str::to_owned),
+                _ => None,
+            })
+        };
+        assert_eq!(load(None, None).unwrap().register_per_minute, 3);
+        assert_eq!(load(Some("true"), None).unwrap().register_per_minute, 0);
+        assert_eq!(
+            load(Some("true"), Some("true"))
+                .unwrap()
+                .register_per_minute,
+            3
+        );
+        assert_eq!(load(None, Some("false")).unwrap().register_per_minute, 0);
+        assert!(load(Some("typo"), None).is_err());
+        assert!(load(Some("true"), Some("typo")).is_err());
     }
 
     #[test]

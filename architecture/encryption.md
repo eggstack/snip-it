@@ -11,8 +11,8 @@ fields. Key derivation uses Argon2id; bulk encryption uses AES-256-GCM.
 
 > **Trust boundary — read this before calling it "end-to-end".** The API key
 > *does* leave the client: it is sent as `Bearer <api_key>` in the gRPC
-> `authorization` metadata on every request (`src/sync.rs:306-314`), and the
-> server reads it from there (`snip-sync/src/lib.rs:1079`). The server stores
+> `authorization` metadata on every request (`src/sync.rs:332-350`), and the
+> server reads it from there (`snip-sync/src/lib.rs:63-76`). The server stores
 > only an Argon2 hash of the key in `users.api_key`, so it cannot recover the
 > key from the database — but anything that can observe the bearer token (the
 > server process itself, a TLS-terminating proxy, a request log) can re-derive
@@ -21,9 +21,9 @@ fields. Key derivation uses Argon2id; bulk encryption uses AES-256-GCM.
 > at-rest obfuscation of snippet bodies**, not server-blindness.
 
 **Scope boundary — what is *not* encrypted.** `encrypt_snippet`
-(`src/sync.rs:1389-1419`) encrypts only
+(`src/sync.rs:1523`) encrypts only
 `EncryptedSnippetData { description, command, tags }`
-(`src/sync.rs:316-321`), serialized as JSON and placed in the proto `command`
+(`src/sync.rs:353-357`), serialized as JSON and placed in the proto `command`
 field. The routing and bookkeeping fields `id`, `created_at`, `updated_at`,
 `device_id`, and `deleted` are sent as **plaintext** proto fields — the server
 needs them for merge ordering and deletion tombstones. `output` is not in
@@ -45,7 +45,7 @@ The merge, conflict resolution, and library-orchestration logic live in
 | Salt | Random 16 bytes | Per-encryption via `OsRng` |
 | Payload encoding | Base64 (STANDARD) | `magic‖version‖salt‖nonce‖ciphertext` concatenated |
 
-### Argon2id Parameters — `src/encryption.rs:37-39`
+### Argon2id Parameters — `src/encryption.rs:59-61`
 
 ```rust
 const ARGON2_MEMORY_COST_KIB: u32 = 1 << 14; // 16 MiB — OWASP minimum for Argon2id
@@ -56,7 +56,7 @@ const ARGON2_PARALLELISM: u32 = 4; // 4 threads — matches typical desktop CPU 
 Output is always 32 bytes: `Params::new(ARGON2_MEMORY_COST_KIB,
 ARGON2_TIME_COST, ARGON2_PARALLELISM, Some(32))` with
 `hash_password_into` over the raw salt bytes
-(`src/encryption.rs:190-205`).
+(`src/encryption.rs:71-80`).
 
 ## Encrypted Payload Format
 
@@ -101,8 +101,7 @@ shorter than 28 bytes (`SALT_SIZE + NONCE_SIZE`) with
 | 1 | `magic ‖ 1` | none | **yes** | yes |
 | 2 | `magic ‖ 2` | snippet id | no | yes |
 
-Version 2 authenticates the snippet id as AES-GCM associated data
-([ADR-0002](../plans/adrs/ADR-0002-encryption-payload-identity-binding.md)):
+Version 2 authenticates the snippet id as AES-GCM associated data:
 
 ```text
 AAD = b"snip-payload-v2\0" ‖ u32_le(id.len()) ‖ id.as_bytes()
@@ -168,17 +167,17 @@ readable: `from_base64` detects the missing magic and parses it with the
 parameters of version 1, which are the parameters it was written with.
 
 The same applies to the AES-256-GCM construction and the 12-byte nonce size
-(`src/encryption.rs:130-131`): changing either invalidates stored data.
+(`src/encryption.rs:152-154`): changing either invalidates stored data.
 
-## Encrypt / Decrypt — `src/encryption.rs:229-273`
+## Encrypt / Decrypt — `src/encryption.rs:207-273`
 
 ```rust
-pub fn encrypt(api_key: &str, plaintext: &str) -> CryptoResult<String>   // :229
-pub fn decrypt(api_key: &str, encrypted_data: &str) -> CryptoResult<String> // :254
-pub type CryptoResult<T> = Result<T, CryptoError>;                       // :128
+pub fn encrypt(api_key: &str, plaintext: &str) -> CryptoResult<String>   // :346-348
+pub fn decrypt(api_key: &str, encrypted_data: &str) -> CryptoResult<String> // :423-427
+pub type CryptoResult<T> = Result<T, CryptoError>;                       // :150
 ```
 
-**Encrypt** (`:294-317`): salt → `derive_key(salt, version)` →
+**Encrypt** (`src/encryption.rs:290-338`): salt → `derive_key(salt, version)` →
 `Aes256Gcm::new_from_slice` → random nonce → `encrypt` → `key.zeroize()` →
 `magic‖version‖salt‖nonce‖ciphertext` base64. Identical plaintexts produce
 different ciphertexts (fresh nonce each time; a fresh salt for a
@@ -190,7 +189,7 @@ instead of once per snippet (the derived-key cache hits for every payload
 after the first). Every payload still gets its own random nonce, so the
 ciphertexts stay independent under the shared key.
 
-**Decrypt** (`:319-338`): base64 split → `derive_key(salt, version)` → nonce
+**Decrypt** (`src/encryption.rs:462-493`): base64 split → `derive_key(salt, version)` → nonce
 length check (`InvalidData("Invalid nonce length")`) → `decrypt` (GCM tag
 verified) → `drop(std::mem::take(&mut key))` → UTF-8 conversion. Any
 tampering of salt (wrong key), nonce, or ciphertext fails; truncated or
@@ -200,40 +199,40 @@ non-base64 input fails as `InvalidData`.
 
 | Path | Behaviour |
 |------|-----------|
-| Upload | `encrypt_snippets` (`src/sync.rs:1452-1460`) encrypts each local snippet with **one shared batch salt** (`encrypt_snippet_with_salt`), so the Argon2id derivation happens once per batch; records that fail encryption are collected into `failed_ids` (`src/sync.rs:1463-1484`) and surface as `skipped_count`. |
-| Upload shape | `encrypt_snippet` (`src/sync.rs:1389-1419`) returns a `ProtoSnippet` with `description = ""`, `tags = []`, `command = <base64 ciphertext>`, and `encrypted = true`. |
-| Download | `decrypt_snippet` (`src/sync.rs:1463-1491`) returns the snippet unchanged when `encrypted == false` (plaintext records are passed through as-is), otherwise decrypts `command`, JSON-parses it back into `EncryptedSnippetData`, and restores `description`, `command`, and `tags`. |
-| Download failures | A decryption failure increments the page's decrypt-failure counter and the snippet's id is appended to the skipped-id list (`src/sync.rs:849-857`). |
+| Upload | `encrypt_snippets` (`src/sync.rs:1586-1600`) encrypts each local snippet with **one shared batch salt** (`encrypt_snippet_with_salt`, `src/sync.rs:1532-1545`), so the Argon2id derivation happens once per batch; records that fail encryption are collected into `failed_ids` (`src/sync.rs:1605-1626`) and surface as `skipped_count`. |
+| Upload shape | `encrypt_snippet` (`src/sync.rs:1523-1530`) returns a `ProtoSnippet` with `description = ""`, `tags = []`, `command = <base64 ciphertext>`, and `encrypted = true`. |
+| Download | `decrypt_snippet` (`src/sync.rs:1634-1662`) returns the snippet unchanged when `encrypted == false` (plaintext records are passed through as-is), otherwise decrypts `command`, JSON-parses it back into `EncryptedSnippetData`, and restores `description`, `command`, and `tags`. |
+| Download failures | A decryption failure increments the page's decrypt-failure counter and the snippet's id is appended to the skipped-id list (`src/sync.rs:926-935`). |
 
 The server enforces a **1 MiB cap on encrypted payloads**
-(`DEFAULT_MAX_ENCRYPTED_PAYLOAD_LENGTH`, `snip-sync/src/lib.rs:102`, enforced at
-`:880-885`) so a single record can always be transported. Records above the
+(`DEFAULT_MAX_ENCRYPTED_PAYLOAD_LENGTH`, `snip-sync/src/lib.rs:114`, enforced at
+`snip-sync/src/lib.rs:1035-1040`) so a single record can always be transported. Records above the
 cap are refused, and the refusal is reported to the client in `skipped_ids`.
 
 ## Key Cache
 
 ```rust
-static KEY_CACHE: LazyLock<Mutex<HashMap<(String, String, u8), DerivedKey>>> // :63-64
-pub fn clear_key_cache()                                                // :95
-pub(crate) fn key_cache_guard() -> KeyCacheGuard                         // :90
+static KEY_CACHE: LazyLock<Mutex<HashMap<(String, String, u8), DerivedKey>>> // src/encryption.rs:85-86
+pub fn clear_key_cache()                                                // src/encryption.rs:117-122
+pub(crate) fn key_cache_guard() -> KeyCacheGuard                         // src/encryption.rs:112-114
 ```
 
 Session-local only: it avoids re-running Argon2id for the same
 `(api_key, salt, version)` triple within one sync. Sharing one salt across a
 batch is what makes the cache effective: with a per-snippet salt every payload
 had its own cache entry and every snippet paid a full Argon2id derivation. `KeyCacheGuard` is an RAII guard whose
-`Drop` clears the whole cache (`src/encryption.rs:82-88`); it is taken at the
-top of `sync_encrypted_inner` (`src/sync.rs:504`) and of
-`run_sync_with_limits` (`src/sync_commands.rs:834`), so the cache never
+`Drop` clears the whole cache (`src/encryption.rs:106-110`); it is taken at the
+top of `sync_encrypted_inner` (`src/sync.rs:553-561`) and of
+`run_sync_with_limits` (`src/sync_commands.rs:831-839`), so the cache never
 outlives the sync operation.
 
 Poison recovery keeps the surviving entries (still valid derived keys) instead
-of disabling the cache (`lock_key_cache`, `src/encryption.rs:72-80`). The cap
-is `MAX_KEY_CACHE_SIZE = 10_000` (`src/encryption.rs:43`); on overflow half
+of disabling the cache (`lock_key_cache`, `src/encryption.rs:94-102`). The cap
+is `MAX_KEY_CACHE_SIZE = 10_000` (`src/encryption.rs:65`); on overflow half
 the entries are evicted. Evicted and cleared values are `DerivedKey`, so
 eviction wipes the key material.
 
-## Error Types — `src/encryption.rs:115-126`
+## Error Types — `src/encryption.rs:139-150`
 
 ```rust
 pub enum CryptoError {
@@ -244,7 +243,7 @@ pub enum CryptoError {
 }
 ```
 
-Blanket `From<CryptoError> for SnipError` (`src/error.rs:316-331`):
+Blanket `From<CryptoError> for SnipError` (`src/error.rs:351-366`):
 `EncryptionFailed` → `SyncFailureKind::EncryptionFailed`; `DecryptionFailed`,
 `KeyDerivationFailed`, and `InvalidData` all → `SyncFailureKind::DecryptionFailed`.
 Both target kinds classify as `FailureClass::Internal`, so the retry policy is
@@ -254,38 +253,38 @@ includes key material.
 ## Failure Flow vs `last_sync`
 
 Decryption/encryption failures do **not** advance the sync cursor.
-`src/sync_commands.rs:908` computes `has_failures = response.skipped_count > 0`,
+`src/sync_commands.rs:1091` computes `has_failures = response.skipped_count > 0`,
 and `last_sync` is only written when `!has_failures`
-(`src/sync_commands.rs:917-920`, `:939-943`, `:1025-1029`). A skipped record
+(`src/sync_commands.rs:1104`, `src/sync_commands.rs:1136`, `src/sync_commands.rs:1244`). A skipped record
 counts as `failed`, never as a conflict, and the per-library result is `false`
-(`src/sync_commands.rs:921-931`, `:957-974`, `:1045-1058`), so the run exits
+(`src/sync_commands.rs:1113-1123`, `src/sync_commands.rs:1159-1176`, `src/sync_commands.rs:1269-1282`), so the run exits
 non-zero and the records are retried on the next sync. No local data is rolled
 back — a sync failure never undoes a committed local mutation.
 
-## Test Coverage — `src/encryption.rs:275-418`
+## Test Coverage — `src/encryption.rs:522-848`
 
 Round-trip, distinct-ciphertext per encryption, wrong-key failure, empty /
 Unicode / 10 KB payloads, invalid base64, truncated payload, tampered
 ciphertext/nonce/salt detection, constant-time helper (`ct_eq`,
-`src/encryption.rs:133-136`), and cache-key uniqueness (same key → same hash,
+`src/encryption.rs:157-159`), and cache-key uniqueness (same key → same hash,
 different keys → different hashes).
 
 ## Key Files
 
 - `src/encryption.rs` — params, payload, `derive_key`, `encrypt`/`decrypt`,
   `KEY_CACHE`, `CryptoError`, unit tests.
-- `src/sync.rs:1389-1491` — `encrypt_snippet` / `decrypt_snippet`, the
+- `src/sync.rs:1523`, `:1634` — `encrypt_snippet` / `decrypt_snippet`, the
   client-side crypto seam.
-- `src/sync_commands.rs:908-974` — the `skipped_count` gate on `last_sync`.
+- `src/sync_commands.rs:1091-1124` — the `skipped_count` gate on `last_sync`.
 - `src/config/sync_settings.rs:236-334` — keychain-backed API-key storage.
-- `src/error.rs:316-331` — `CryptoError → SyncFailureKind` mapping.
+- `src/error.rs:351-366` — `CryptoError → SyncFailureKind` mapping.
 
 ## Invariants and Gotchas
 
 - **Argon2 parameter changes break all existing encrypted payloads** — version
   the format first; never silently retune memory/time/parallelism.
 - **The API key does leave the client.** It travels as a `Bearer <api_key>`
-  gRPC metadata header on every request (`src/sync.rs:319-345`), so the server
+  gRPC metadata header on every request (`src/sync.rs:332-350`), so the server
   can re-derive the payload key; the confidentiality this module provides is
   transport + at-rest, not server-blindness (see the trust-boundary note in the
   Overview). Errors and logs must never contain key material.

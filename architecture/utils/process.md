@@ -13,7 +13,7 @@ semantics cannot diverge between the kernel-backed lock family
 
 This module does **not** implement any lock, does not own the
 `/proc/<pid>/stat` start-token parser used by the lock records (that lives in
-`src/process_file_lock.rs:499` and `src/transaction.rs:98`), and does not
+`src/process_file_lock.rs:499` and `src/record_lock.rs:102-115`), and does not
 decide when it is safe to reclaim a stale lock — it only answers the two
 narrow questions those callers need.
 
@@ -140,7 +140,7 @@ trap.
 
 | Consumer | Use | Source |
 |----------|-----|--------|
-| `ProcessIdentity::observe` | `None` (dead) vs `Some(identity)` for a live PID — the basis of transaction / local-data reclaim | `src/transaction.rs:62-70` |
+| `ProcessIdentity::observe` | `None` (dead) vs `Some(identity)` for a live PID — the basis of transaction / local-data reclaim | `src/record_lock.rs:75-83` |
 | `auto_sync::execution_lock::process_alive` | public re-export used by `is_stale()` helpers | `src/auto_sync/execution_lock.rs:180`, `:189` |
 
 `is_process_alive` is `pub(crate)`; the public surface is the re-export in
@@ -211,8 +211,8 @@ content check is the strongest verification available
 
 | Consumer | Source |
 |----------|--------|
-| `TransactionLock::drop` | `src/transaction.rs:1007-1021` (call at `:1014`) |
-| `LocalDataLock::drop` | `src/local_data.rs:87-100` (call at `:93`) |
+| `TransactionLock::drop` | `src/transaction.rs:876` (call at `src/record_lock.rs:443`) |
+| `LocalDataLock::drop` | `src/local_data.rs:69` (call at `src/record_lock.rs:443`) |
 
 Both call sites pass the guard's own `nonce`, `pid`, and `start_token`, so the
 lock file is removed on a clean release and left alone if another owner has
@@ -226,9 +226,9 @@ already replaced it.
 |------|------|
 | `src/utils/process.rs` | `is_process_alive` (Unix + Windows) and `remove_owned_lock_file` |
 | `src/utils/mod.rs` | Module inventory root; declares `pub mod process` (`src/utils/mod.rs:13`) |
-| `src/transaction.rs` | `ProcessIdentity::observe` (`src/transaction.rs:62`) and `TransactionLock::drop` (`src/transaction.rs:1007`) — the liveness / ownership consumers |
-| `src/local_data.rs` | `LocalDataLock::drop` (`src/local_data.rs:87`) — the other ownership consumer |
-| `src/auto_sync/execution_lock.rs` | Public re-export `process_alive` (`src/auto_sync/execution_lock.rs:180`, `:189`) and the `is_stale` helpers |
+| `src/transaction.rs` | `ProcessIdentity` (re-exported at `src/transaction.rs:42`) and `TransactionLock` (`src/transaction.rs:876`) — their liveness / ownership consumers live in the shared guard (`src/record_lock.rs:75`, `:436`) |
+| `src/local_data.rs` | `LocalDataLock` (`src/local_data.rs:69`) — the other ownership consumer (shared guard `Drop` at `src/record_lock.rs:436`) |
+| `src/auto_sync/execution_lock.rs` | Public re-export `process_alive` (`src/auto_sync/execution_lock.rs:180`, `:171`) and the `is_stale` helpers |
 | `architecture/process_file_lock.md` | The kernel-backed lock family that shares these semantics |
 | `architecture/persistence.md` | The owned-record lock family (transaction / local-data) that owns the reclaim protocol |
 
@@ -262,7 +262,7 @@ already replaced it.
 - **Do not use `is_process_alive` to authorize reclaiming a lock.** It is
   used for reclaim decisions only in combination with the start-token
   comparison in `ProcessIdentity::observe`
-  (`src/transaction.rs:62-70`, `:1225-1227`), and for display/status in the
+  (`src/record_lock.rs:75-83`, `src/record_lock.rs:588`), and for display/status in the
   kernel-backed family.
 - **Do not replace `toml::Table` with `toml::Value`** in
   `remove_owned_lock_file` (`src/utils/process.rs:65`). A lock record has

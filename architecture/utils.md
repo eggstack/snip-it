@@ -43,7 +43,7 @@ module.
 
 ### Re-exports
 
-`src/utils/mod.rs:20-23` re-exports five items from `variables` at the
+`src/utils/mod.rs:18-23` re-exports five items from `variables` at the
 `utils` root, which is why callers write `crate::utils::parse_variables(...)`
 rather than `crate::utils::variables::parse_variables(...)`:
 
@@ -77,12 +77,12 @@ dependencies.
 
 | Module | Consumer layers (representative call sites) |
 |--------|----------------------------------------------|
-| `config` | library (`src/library/manager.rs:15`), commands (`src/commands/backup_cmd.rs:13`, `restore_cmd.rs:7`, `repair_cmd.rs:874`, `doctor_cmd.rs:491`, `validate_cmd.rs:540`), diagnostics (`src/status_snapshot.rs:146`), UI (`src/ui/theme.rs:20`), usage (`src/usage.rs:21`), logging (`src/logging.rs:72`) |
-| `variables` | commands (`src/commands/get_cmd.rs:11`, `src/commands/mod.rs:318`, `src/commands/import_cmd.rs:219`, `src/commands/doctor_cmd.rs:312`), UI (`src/ui/mod.rs:36-38`, `src/ui/variables.rs`) |
-| `toml_helpers` | commands (`src/commands/mod.rs:37`, `src/commands/pet_analysis.rs:5`), library (`src/library/persistence.rs:10`, `src/library/manager.rs:16`), config (`src/config/sync_settings.rs:16`) |
+| `config` | library (`src/library/manager.rs:15`), commands (`src/commands/backup_cmd.rs:13`, `restore_cmd.rs:7`, `repair_cmd.rs:861`, `doctor_cmd.rs:473`, `validate_cmd.rs:530`), diagnostics (`src/status_snapshot.rs:146`), UI (`src/ui/theme.rs:20`), usage (`src/usage.rs:21`), logging (`src/logging.rs:72`) |
+| `variables` | commands (`src/commands/get_cmd.rs:11`, `src/commands/mod.rs:405`, `src/commands/import_cmd.rs:209`, `src/commands/doctor_cmd.rs:301`), UI (`src/ui/mod.rs:36-38`, `src/ui/variables.rs`) |
+| `toml_helpers` | commands (`src/commands/mod.rs:39`, `src/commands/pet_analysis.rs:7`), library (`src/library/persistence.rs:10`, `src/library/manager.rs:16`), config (`src/config/sync_settings.rs:16`) |
 | `atomic` | library (`src/library/persistence.rs`, `src/library/manager.rs`), config (`src/config/sync_settings.rs`), commands (`src/commands/{mod,select_cmd,import_cmd,restore_cmd,backup_archive}.rs`), auto-sync (`src/auto_sync/{pending,status}.rs`), transactions (`src/transaction.rs`), sync merge (`src/sync_commands.rs`), UI (`src/ui/theme.rs`), usage (`src/usage.rs`) |
 | `process` | locks only (`src/transaction.rs`, `src/local_data.rs`, `src/auto_sync/execution_lock.rs`) |
-| `redact` | logging (`src/logging.rs:314`), errors (`src/error.rs:190`), auto-sync status (`src/auto_sync/status.rs:27`) |
+| `redact` | logging (`src/logging.rs:313`), errors (`src/error.rs:190`), auto-sync status (`src/auto_sync/status.rs:27`) |
 | `shell_keywords` | UI only (`src/ui/highlight.rs:8`) |
 | `tempfile_guard` | `utils::atomic` only (`src/utils/atomic.rs:376`) |
 
@@ -92,7 +92,7 @@ dependencies.
 
 **File**: `src/utils/variables.rs` (1947 lines — parser, Pet-choice support,
 diagnostics, `VariableAssignments`, and the unit-test tail that starts at
-`src/utils/variables.rs:794`).
+`src/utils/variables.rs:788`).
 
 Full reference: [utils/variables.md](utils/variables.md).
 
@@ -130,7 +130,7 @@ run on `toml::to_string_pretty` output — see
 Full reference: [utils/shell_keywords.md](utils/shell_keywords.md).
 
 `SHELL_KEYWORDS: &[&str]` holds exactly **190** command names
-(`src/utils/shell_keywords.rs:4-195`); `SHELL_KEYWORDS_SET` is the derived
+(`src/utils/shell_keywords.rs:197-199`); `SHELL_KEYWORDS_SET` is the derived
 `LazyLock<HashSet<&'static str>>` built at `src/utils/shell_keywords.rs:197-198`
 for O(1) membership probes. The only consumer is the TUI syntax highlighter
 (`src/ui/highlight.rs:8`, probe at `src/ui/highlight.rs:62`).
@@ -146,13 +146,13 @@ Full reference: [utils/config.md](utils/config.md).
 | Function | Returns |
 |----------|---------|
 | `get_config_dir()` | `$XDG_CONFIG_HOME/snp`, else `~/.config/snp` (`:63-82`) |
-| `ensure_config_dir()` | Same, created with `0o700` on Unix (`:91-116`) |
-| `get_config_path(filename)` | `get_config_dir().join(filename)` (`:212-214`) |
-| `get_snippets_path()` | `get_config_path("snippets.toml")` (`:216-218`) |
-| `get_sync_config_path()` | `get_config_path("sync.toml")` (`:220-222`) |
-| `derive_sync_state_dir()` | Parent of the sync config path (`:227-232`) |
-| `get_legacy_macos_config_dir()` | Old macOS path if it exists (`:123-134`) |
-| `migrate_macos_config_dir()` | Move entries from the old path to the new one (`:166-210`) |
+| `ensure_config_dir()` | Same, created with `0o700` on Unix (`:91-115`) |
+| `get_config_path(filename)` | `get_config_dir().join(filename)` (`:210-212`) |
+| `get_snippets_path()` | `get_config_path("snippets.toml")` (`:214-216`) |
+| `get_sync_config_path()` | `get_config_path("sync.toml")` (`:218-220`) |
+| `derive_sync_state_dir()` | Parent of the sync config path (`:225-230`) |
+| `get_legacy_macos_config_dir()` | Old macOS path if it exists (`:122-133`) |
+| `migrate_macos_config_dir()` | Move entries from the old path to the new one (`:165-208`) |
 | `ScopedConfigDir::new(dir)` | `#[cfg(any(test, feature = "test-support"))]` thread-local config-dir override (`:35-57`) |
 
 ### Atomic Writes, Temp Files, Process Liveness, Redaction
@@ -169,7 +169,7 @@ Full reference: [utils/config.md](utils/config.md).
   [utils/process.md](utils/process.md).
 - **Secret redaction** (`redact.rs`): best-effort `redact_secrets` for
   logs/errors/status; backups use a *separate*, line-oriented
-  `redact_sync_config` in `src/commands/backup_archive.rs:358` — see
+  `redact_sync_config` in `src/commands/backup_archive.rs:379` — see
   [utils/redact.md](utils/redact.md).
 
 ## Key Files

@@ -10,8 +10,8 @@ snippet files that were written with escapes TOML does not allow — `\<` and
 `\>` inside double-quoted strings — so that such files can still be parsed.
 
 **File**: `src/utils/toml_helpers.rs` (682 lines — the scanner at `:40-191`,
-the decode/encode helpers at `:205-314`, the two entry points at `:330-353`,
-and the unit-test tail that starts at `src/utils/toml_helpers.rs:357`).
+the decode/encode helpers at `:205-314`, the two entry points at `:334-353`,
+and the unit-test tail that starts at `src/utils/toml_helpers.rs:360`).
 
 **Not covered here:** TOML *serialization* fidelity (the save path — see
 [persistence.md](../persistence.md) and
@@ -102,7 +102,7 @@ meaning. An illegal escape such as `\<` is kept as the two literal characters
 Re-emitting as a literal string is preferred because TOML literal strings have
 no escape processing at all. A literal cannot hold `'` or a control character,
 so those values fall back to the basic form, re-escaped by
-`encode_basic_string` (`src/utils/toml_helpers.rs:284-306`). Either way the
+`encode_basic_string` (`src/utils/toml_helpers.rs:284-304`). Either way the
 **parsed value is unchanged**.
 
 | Input | Output | Parsed value |
@@ -119,7 +119,7 @@ so those values fall back to the basic form, re-escaped by
 after a serialize:
 
 ```rust
-// src/library/persistence.rs:209 (shape)
+// src/library/persistence.rs:208 (shape)
 let content = fix_invalid_toml_escapes(&content);
 ```
 
@@ -136,12 +136,12 @@ Six call sites, in six files:
 
 | File | Line | Enclosing function | What is repaired |
 |------|------|--------------------|------------------|
-| `src/commands/mod.rs` | `:177` | `load_snippets` (`:157`) | The legacy single-file `snippets.toml` |
-| `src/library/persistence.rs` | `:168` | `load_library` (`:158`) | A library file in `<config>/libraries/` |
-| `src/library/manager.rs` | `:55` | `LibraryManager::new` (`:41`) | `libraries.toml` (the registry, not a library) |
-| `src/library/manager.rs` | `:106` | `LibraryManager::with_config_dir` (`:99`, `#[cfg(test)]`) | `libraries.toml` under an explicit config dir |
-| `src/config/sync_settings.rs` | `:536` | `load_sync_settings` (`:498`) | `sync.toml` |
-| `src/commands/pet_analysis.rs` | `:103` | `parse_pet_toml` (`:102`) | An imported Pet-format TOML file |
+| `src/commands/mod.rs` | `:270` | `load_snippets_at` (`:252`) | The legacy single-file `snippets.toml` |
+| `src/library/persistence.rs` | `:208` | `load_library` (`:198`) | A library file in `<config>/libraries/` |
+| `src/library/manager.rs` | `:56` | `LibraryManager::new` (`:43`) | `libraries.toml` (the registry, not a library) |
+| `src/library/manager.rs` | `:109` | `LibraryManager::with_config_dir` (`:102`, `#[cfg(test)]`) | `libraries.toml` under an explicit config dir |
+| `src/config/sync_settings.rs` | `:675` | `load_sync_settings` (`:655`) | `sync.toml` |
+| `src/commands/pet_analysis.rs` | `:105` | `parse_pet_toml` (`:104`) | An imported Pet-format TOML file |
 
 Every one of these is a **read** path: file bytes → repair → parse. No call
 site writes the repaired text back to disk, so the repair is a compatibility
@@ -149,10 +149,10 @@ shim, not a migration.
 
 ### The server has its own copy
 
-`snip-sync/src/premade.rs:13` defines a **separate, private**
+`snip-sync/src/toml_escapes.rs:24` defines a **separate**
 `fix_invalid_toml_escapes` with the same name and the same purpose. It is
 used when the server parses uploaded premade libraries
-(`snip-sync/src/premade.rs:165`, `:294`).
+(`snip-sync/src/premade.rs:102`, `snip-sync/src/premade.rs:231`).
 
 The duplication is a consequence of the workspace split: `snip-sync` does not
 depend on the `snip-it` binary crate, so it cannot call
@@ -162,7 +162,7 @@ change to one is **not** automatically a change to the other.
 ## quote_strings_containing_backslashes
 
 ```rust
-// src/utils/toml_helpers.rs:329-332
+// src/utils/toml_helpers.rs:334-337
 #[allow(dead_code)]
 pub(crate) fn quote_strings_containing_backslashes(toml_str: &str) -> String {
     fix_toml_strings(toml_str, |content| content.contains('\\'))
@@ -178,7 +178,7 @@ Two properties make it deliberately inert:
 
 1. It is `pub(crate)` and marked `#[allow(dead_code)]` — **nothing calls it**.
 2. It only applies to **hand-written** TOML, never to `toml::to_string_pretty`
-   output. The doc comment at `src/utils/toml_helpers.rs:323-332` spells out
+   output. The doc comment at `src/utils/toml_helpers.rs:316-330` spells out
    exactly what it would corrupt.
 
 It exists as the **trap that the save path used to fall into**. Applying it
@@ -192,12 +192,12 @@ instead of silently available.
 | File | Role |
 |------|------|
 | `src/utils/toml_helpers.rs` | Scanner + the two repair helpers |
-| `src/commands/mod.rs:219` | Repair on the legacy `snippets.toml` load path |
-| `src/library/persistence.rs:209` | Repair on the library load path |
-| `src/library/manager.rs:57`, `:106` | Repair on the `libraries.toml` registry load path |
-| `src/config/sync_settings.rs:544` | Repair on the `sync.toml` load path |
-| `src/commands/pet_analysis.rs:103` | Repair on the Pet TOML import path |
-| `snip-sync/src/premade.rs:13` | The server's **separate** copy of the same repair |
+| `src/commands/mod.rs:270` | Repair on the legacy `snippets.toml` load path |
+| `src/library/persistence.rs:208` | Repair on the library load path |
+| `src/library/manager.rs:56`, `:109` | Repair on the `libraries.toml` registry load path |
+| `src/config/sync_settings.rs:675` | Repair on the `sync.toml` load path |
+| `src/commands/pet_analysis.rs:105` | Repair on the Pet TOML import path |
+| `snip-sync/src/toml_escapes.rs:24` | The server's **separate** copy of the same repair |
 
 ## Invariants
 
@@ -228,8 +228,8 @@ instead of silently available.
   string is re-emitted with different quoting; the value `toml::from_str` sees
   is the same. Do not assert on the repaired *text* unless you mean to pin the
   quoting style.
-- **The two implementations can drift.** `snip-sync/src/premade.rs:13` and
-  `src/utils/toml_helpers.rs:348` are separate code with the same name.
+- **The two implementations can drift.** `snip-sync/src/toml_escapes.rs:24` and
+  `src/utils/toml_helpers.rs:353` are separate code with the same name.
   Fixing a bug in one does not fix the other.
 - **The scanner is not a validator.** It happily rewrites strings inside a
   document that is invalid for other reasons; the parse still fails, and the

@@ -30,7 +30,7 @@ clap parse → Commands (src/main.rs:91)
 `dispatch_command` returns `SnipResult<CliOutcome>`. **`Ok(...)` carries the
 outcome; `Err(...)` is an unclassified operational failure and maps to exit 1.**
 A `CliOutcome` becomes a process exit in exactly one place
-(`src/main.rs:1079`) — do not call `std::process::exit` from a command
+(`src/main.rs:1102`) — do not call `std::process::exit` from a command
 module.
 
 ### Exit codes are a stable public contract
@@ -57,8 +57,8 @@ pre-existing and frozen; 2–10 are additive and documented in
 
 ### `repair` is the one command outside `CliOutcome`
 
-`snp repair` uses `RepairExitStatus` (`src/commands/repair_cmd.rs:146`) and
-`exit_on_repair_status()` (`src/main.rs:405`): `UnsafeOnly` → exit 10,
+`snp repair` uses `RepairExitStatus` (`src/commands/repair_cmd.rs:214`) and
+`exit_on_repair_status()` (`src/main.rs:415`): `UnsafeOnly` → exit 10,
 `PartialFailure` → exit 1. Exit 10 means "the invocation was valid, but every
 repair found was unsafe" — it is **not** a usage error.
 
@@ -66,9 +66,9 @@ repair found was unsafe" — it is **not** a usage error.
 
 ## Startup recovery classification — one table, two axes
 
-`command_behavior()` (`src/main.rs:941`) returns a `CommandBehavior` holding
+`command_behavior()` (`src/main.rs:965`) returns a `CommandBehavior` holding
 **both** a `StartupRecoveryPolicy` and a `StartupServices` level
-(`src/main.rs:936-939`) in a single `match`, so the two cannot drift.
+(`src/main.rs:960-963`) in a single `match`, so the two cannot drift.
 
 | Policy | Commands |
 |--------|----------|
@@ -89,7 +89,7 @@ Two easy-to-miss entries:
 are the one flag-sensitive exception: `restore --mode dry-run`,
 `repair --dry-run`, and `import pet --dry-run` are matched **before** the
 generic arms and get `SuppressReadOnly` + `StartupServices::Minimal`
-(`src/main.rs:961-979`); only their non-dry-run spellings fall through to
+(`src/main.rs:984-1001`); only their non-dry-run spellings fall through to
 `Allow`.
 
 Adding a command means editing `command_behavior()`. Adding a *subcommand* to an
@@ -105,7 +105,7 @@ existing command means checking whether the parent already covers it —
 pipe stdout without filtering ANSI escapes or interleaved prose.
 
 - Machine modes are `--json`, `--csv`, `--raw`, `--field`. `OutputContext`
-  (`src/outcome.rs:144`) is the guard: `is_machine_mode()` and
+  (`src/outcome.rs:200`) is the guard: `is_machine_mode()` and
   `suppress_ansi()` decide, and `write_stdout()` swallows `BrokenPipe` so
   `snp list | head` does not spew an error.
 - `snp list` default output is a **colored table with ANSI escapes** — not
@@ -127,11 +127,11 @@ a description.
 
 ## `snp data` is a mirror, not a second implementation
 
-`snp data <subcommand>` (`DataCommands`, `src/main.rs:283`) is a **mirror
+`snp data <subcommand>` (`DataCommands`, `src/main.rs:291`) is a **mirror
 spelling** of `validate`, `status`, `backup`, `restore`, `repair`, and
 `delete`. It has no independent behavior:
 
-- It dispatches to the same handlers (`src/main.rs:874-893`).
+- It dispatches to the same handlers (`src/main.rs:891-911`).
 - It shares the same argument schema and the same startup-recovery
   classification.
 - `tests/cli_surface_compat.rs` asserts both spellings succeed with the same

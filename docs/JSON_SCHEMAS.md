@@ -215,22 +215,22 @@ snippet ID. Within a single library the two orders coincide.
 - `sync.top_level` has two **struct** variants and six bare variants
   (`src/status_snapshot.rs:53-62`):
   - bare strings: `"CorruptOrInaccessible"`, `"PendingAttentionRequired"`, `"PendingAwaitingScheduling"`, `"ConfiguredAndCurrent"`, `"ConfiguredAutoSyncDisabled"`, `"NotConfigured"`
-  - objects: `{"LiveExecution":{"pid":0,"started_at_unix_ms":0}}`, `{"PendingRetryBackoff":{"next_attempt_at_unix_ms":0}}`
+  - objects: `{"LiveExecution":{"pid": 0,"started_at_unix_ms": 0}}`, `{"PendingRetryBackoff":{"next_attempt_at_unix_ms": 0}}`
 - `pending.state` has one bare variant and three **struct** variants
   (`src/status_snapshot.rs:65-77`):
   - bare string: `"None"`
-  - objects: `{"Pending":{"generation":0,"created_at_unix_ms":0}}`, `{"Corrupt":{"reason_code":"…"}}`, `{"Inaccessible":{"reason_code":"…"}}`
+  - objects: `{"Pending":{"generation": 0,"created_at_unix_ms": 0}}`, `{"Corrupt":{"reason_code":"…"}}`, `{"Inaccessible":{"reason_code":"…"}}`
 - `attempt.state` is one of: `"NeverAttempted"`, `"Succeeded"`, `"RetryScheduled"`, `"AttentionRequired"`, `"Deferred"`, `"Corrupt"`.
 - `execution_lock` and `worker_lock` have three bare variants and two **struct**
   variants (`src/status_snapshot.rs:108-114`):
   - bare strings: `"Idle"`, `"Malformed"`, `"Inaccessible"`
-  - objects: `{"Live":{"pid":0,"started_at_unix_ms":0}}`, `{"DeadStale":{"pid":0}}`
+  - objects: `{"Live":{"pid": 0,"started_at_unix_ms": 0}}`, `{"DeadStale":{"pid": 0}}`
 
 ---
 
 ## `doctor --report json`
 
-Emitted by serializing `DoctorReport` (`src/diagnostics.rs:108-124`).
+Emitted by serializing `DoctorReport` (`src/diagnostics.rs:223-239`).
 **There is no `schema`, `mode`, `file`, `entries`, or `summary` field.**
 
 ```json
@@ -253,7 +253,7 @@ Emitted by serializing `DoctorReport` (`src/diagnostics.rs:108-124`).
 ```
 
 - `severity` on each diagnostic is one of: `"Info"`, `"Warning"`, `"Error"`
-  (`DiagnosticSeverity`, `src/diagnostics.rs:11-18`) — **capitalized**,
+  (`DiagnosticSeverity`, `src/diagnostics.rs:14-21`) — **capitalized**,
   not lowercase.
 - `analysis_mode` is always `"diagnostic"`. The doctor's sub-modes
   (`--pet-file`, `--compatibility`, `--sync`, `--check-shell`, `--library`)
@@ -321,7 +321,7 @@ Emitted by serializing `DoctorReport` (`src/diagnostics.rs:108-124`).
 ## `restore --json`
 
 `snp restore --mode dry-run` emits a **different, manifest-focused** envelope
-first (`src/commands/restore_cmd.rs:1171-1182`) and performs no writes, no lock,
+first (`src/commands/restore_cmd.rs:1135-1146`) and performs no writes, no lock,
 and no transaction:
 
 ```json
@@ -353,7 +353,7 @@ and no transaction:
 ```
 
 - `mode` is built with `format!("{:?}")` over `RestoreMode`
-  (`src/commands/restore_cmd.rs:1160`), so values are **PascalCase**:
+  (`src/commands/restore_cmd.rs:1111`), so values are **PascalCase**:
   `"DryRun"`, `"Merge"`, `"Replace"`. It is not `"dry-run"`.
 - `conflicts` lists libraries where restore encountered conflicts.
 - `skipped` lists library names that were skipped.

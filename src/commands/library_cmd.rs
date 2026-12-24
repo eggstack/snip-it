@@ -25,7 +25,6 @@ pub fn run_create(name: String) -> SnipResult<()> {
     let mut mgr = LibraryManager::new()?;
     let path = mgr.create_library(&name)?;
 
-    // Auto-sync trigger: notify after successful library creation (Workstream B5).
     crate::auto_sync::report_notification_result(crate::auto_sync::notify_mutation(
         crate::auto_sync::MutationKind::LibraryChange,
         crate::auto_sync::MutationOrigin::User,
@@ -60,7 +59,6 @@ pub fn run_delete(name: String, force: bool) -> SnipResult<()> {
 
     mgr.delete_library(&name)?;
 
-    // Auto-sync trigger: notify after successful library deletion (Workstream B5).
     crate::auto_sync::report_notification_result(crate::auto_sync::notify_mutation(
         crate::auto_sync::MutationKind::LibraryChange,
         crate::auto_sync::MutationOrigin::User,

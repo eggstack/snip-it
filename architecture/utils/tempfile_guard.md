@@ -49,7 +49,7 @@ The guard is created **immediately after** the temp path is computed and
 armed first and the file is created second, so a failure to create the file
 still leaves the guard armed for a path that does not exist — the resulting
 `NotFound` on drop is swallowed
-(`src/utils/atomic.rs:285-286`, `:375-376`).
+(`src/utils/atomic.rs:312-313`, `src/utils/atomic.rs:400-401`).
 
 ### Persist — the success path
 
@@ -122,7 +122,7 @@ the write path panics.
 | Temp files left by an **earlier crash** (SIGKILL) | `Drop` never runs; there is no startup sweep of `*.tmp` files anywhere in the codebase |
 | The **parent directory** | Only the file is unlinked; the directory stays |
 | Any **fsync / directory sync** | The guard has no durability role at all — see [atomic.md](atomic.md) for the durability classes |
-| The **quarantine** files of the owned-record locks | Those are managed by `prune_quarantine_files` (`src/transaction.rs:1310`), not by this guard |
+| The **quarantine** files of the owned-record locks | Those are managed by `prune_quarantine_files` (`src/record_lock.rs:794`), not by this guard |
 | A file that **replaced** the temp path after creation | The guard deletes **by path, not by inode**. The temp name is UUID-based, so a collision is effectively impossible, but the guard does not verify identity |
 
 ---
@@ -134,8 +134,8 @@ the write path panics.
 
 | Helper | Temp path format | Guard armed | `persist()` called |
 |--------|------------------|-------------|--------------------|
-| `write_private_atomic` | `{temp_prefix}.{uuid}.tmp` (`src/utils/atomic.rs:285`) | `src/utils/atomic.rs:286` | `src/utils/atomic.rs:320` |
-| `atomic_replace` | `{uuid}.tmp` (`src/utils/atomic.rs:375`) | `src/utils/atomic.rs:376` | `src/utils/atomic.rs:440` |
+| `write_private_atomic` | `{temp_prefix}.{uuid}.tmp` (`src/utils/atomic.rs:312`) | `src/utils/atomic.rs:313` | `src/utils/atomic.rs:347` |
+| `atomic_replace` | `{uuid}.tmp` (`src/utils/atomic.rs:400`) | `src/utils/atomic.rs:401` | `src/utils/atomic.rs:436` |
 
 In both helpers the ordering is the same and is the whole point of the guard:
 
@@ -155,15 +155,15 @@ newly written target file is never deleted.
 ### Ordering detail in `atomic_replace`
 
 `atomic_replace` continues past the rename with two more steps
-(`src/utils/atomic.rs:416-434`):
+(`src/utils/atomic.rs:434-454`):
 
 1. restore the original permissions if `preserve_permissions` was requested
-   (best-effort; a failure is ignored, `src/utils/atomic.rs:417-431`);
-2. sync the parent directory (`src/utils/atomic.rs:434`).
+   (best-effort; a failure is ignored, `src/utils/atomic.rs:438-452`);
+2. sync the parent directory (`src/utils/atomic.rs:454`).
 
-Both run **after** `persist()` (`src/utils/atomic.rs:440`). That matters: if
+Both run **after** `persist()` (`src/utils/atomic.rs:436`). That matters: if
 the parent-directory fsync fails and the call returns an error
-(`src/utils/atomic.rs:434`), the target file has already been written and the
+(`src/utils/atomic.rs:454`), the target file has already been written and the
 guard will not delete it. The error means "the rename may not survive power
 loss", not "the write was rolled back".
 
@@ -173,12 +173,12 @@ The guard has no dedicated unit tests of its own — it is covered through the
 atomic-write tests:
 
 - `test_atomic_replace_no_temp_file_on_success`
-  (`src/utils/atomic.rs:649-663`) — no `*.tmp` files remain after a
+  (`src/utils/atomic.rs:770-784`) — no `*.tmp` files remain after a
   successful replace.
 - `test_atomic_replace_no_temp_file_on_failure`
-  (`src/utils/atomic.rs:665-682`) — no `*.tmp` files remain after a failed
+  (`src/utils/atomic.rs:786-803`) — no `*.tmp` files remain after a failed
   replace.
-- `tests/auto_sync_concurrency.rs:417-457` (`test_no_temp_file_accumulation`) —
+- `tests/auto_sync_concurrency.rs:418-457` (`test_no_temp_file_accumulation`) —
   no UUID-based `.tmp` files accumulate across a burst of mutations.
 
 ---
@@ -188,7 +188,7 @@ atomic-write tests:
 | Path | Role |
 |------|------|
 | `src/utils/tempfile_guard.rs` | The guard itself: `new`, `persist`, `Drop` |
-| `src/utils/atomic.rs` | The only production consumer — `write_private_atomic` (guard armed `:285-286`, `persist()` at `:320`) and `atomic_replace` (guard armed `:375-376`, `persist()` at `:414`) |
+| `src/utils/atomic.rs` | The only production consumer — `write_private_atomic` (guard armed `src/utils/atomic.rs:305-357`, `persist()` at `src/utils/atomic.rs:347`) and `atomic_replace` (guard armed `src/utils/atomic.rs:376-461`, `persist()` at `src/utils/atomic.rs:436`) |
 | `src/utils/mod.rs` | Declares `pub mod tempfile_guard` (`src/utils/mod.rs:16`) |
 | `tests/auto_sync_concurrency.rs` | Integration check that no `.tmp` files accumulate |
 
@@ -199,7 +199,7 @@ atomic-write tests:
 1. **`persist()` consumes the guard** — it cannot be called twice, and the
    caller no longer holds it afterwards (`src/utils/tempfile_guard.rs:17`).
 2. **`persist()` is called only after a successful `fs::rename`**
-   (`src/utils/atomic.rs:320`, `:414`), so the target file is never removed by
+   (`src/utils/atomic.rs:347`, `:436`), so the target file is never removed by
    the guard.
 3. **A failed write never leaves a temp file behind** — every error path
    between guard construction and the rename drops the guard armed

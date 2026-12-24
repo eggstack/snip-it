@@ -42,11 +42,11 @@ pub struct DoctorArgs {
 | `--strict` | flag | off | Elevate a designated set of warnings to errors. |
 | `--report <FORMAT>` | `DiagnosticReportFormat` | `human` | `human` (stderr) or `json` (stdout). |
 
-**A mode is required.** With no mode selected the command errors with "No mode selected" and lists the options (`doctor_cmd.rs:1240-1247`). `--check-shell` on its own counts as a mode — the mode check is `has_file_mode || compatibility || sync || check_shell.is_some()` (`:1237-1238`).
+**A mode is required.** With no mode selected the command errors with "No mode selected" and lists the options (`src/commands/doctor_cmd.rs:1229-1236`). `--check-shell` on its own counts as a mode — the mode check is `has_file_mode || compatibility || sync || check_shell.is_some()` (`src/commands/doctor_cmd.rs:1226-1227`).
 
 ### Mode selection order
 
-`run()` (`doctor_cmd.rs:1228-1318`) picks the mode in this precedence: `--pet-file` → `--library` → `--compatibility` → `--sync` → empty report (`:1251-1285`). `--check-shell` is applied **after** whichever mode was selected, on top of the same report (`:1288-1290`).
+`run()` (`doctor_cmd.rs:1217-1304`) picks the mode in this precedence: `--pet-file` → `--library` → `--compatibility` → `--sync` → empty report (`:1217-1304`). `--check-shell` is applied **after** whichever mode was selected, on top of the same report (`:1217-1304`).
 
 ## Diagnostic model
 
@@ -74,11 +74,11 @@ own report type and pass/fail semantics. Classification inputs are shared —
 `crate::library::find_orphaned_ids` — so the commands never disagree about
 the underlying state.
 
-Doctor's report is `DoctorReport` (`src/diagnostics.rs:106-145`), documented in `doctor_report.md`.
+Doctor's report is `DoctorReport` (`src/diagnostics.rs:223-239`), documented in `doctor_report.md`.
 
 ## Environment audit (`--compatibility`)
 
-`build_compatibility_report(strict)` (`doctor_cmd.rs:470-1044`) emits these diagnostic families:
+`build_compatibility_report(strict)` (`src/commands/doctor_cmd.rs:456-1030`) emits these diagnostic families:
 
 | Code family | What it checks | Severity |
 |---|---|---|
@@ -101,40 +101,40 @@ Doctor's report is `DoctorReport` (`src/diagnostics.rs:106-145`), documented in 
 
 Notes on the trickier ones:
 
-- **Shell syntax** (`:838-928`): for each of `bash`, `zsh`, `fish` the command shells out to `snp shell init <shell>` and pipes the output into `<shell> -n` (bash/zsh) or `fish --no-execute`. A missing shell produces `.unavailable` (Info); a non-zero syntax check produces `.invalid` (Warning); a failed `snp shell init` produces `.init_failed` (Warning).
-- **Choice parser** (`:806-836`): parses the literal string `echo <color=|_red_||_green_||_blue_||>` and checks that a `VariableKind::Choices` variable comes out.
-- **Primary library** (`:562-611`): uses `LibraryManager::new()` then `&mgr.inspect_library_index().primary`. `PrimaryState::Present` and `PrimaryState::FileMissing` are both reported as `compat.primary_library.ok` with the snippet count (0 for a missing file); `NoPrimary` and `NoLibraries` produce `compat.primary_library.missing`.
-- **`--check-shell` shell-init family** (`check_shell_init`, `:1084-1225`): a different code family from the audit's `compat.shell_syntax.*` one. `.unavailable` (`:1126`) and `.invalid` (`:1204`) become **Error** under `--strict` and Warning otherwise; `.error` (`:1144`, `:1157`, `:1215`) means the init generation or the syntax check itself failed; `.unknown` (`:1091`) means the shell name is not one of the three.
+- **Shell syntax** (`src/commands/doctor_cmd.rs:818-917`): for each of `bash`, `zsh`, `fish` the command shells out to `snp shell init <shell>` and pipes the output into `<shell> -n` (bash/zsh) or `fish --no-execute`. A missing shell produces `.unavailable` (Info); a non-zero syntax check produces `.invalid` (Warning); a failed `snp shell init` produces `.init_failed` (Warning).
+- **Choice parser** (`src/commands/doctor_cmd.rs:787-816`): parses the literal string `echo <color=|_red_||_green_||_blue_||>` and checks that a `VariableKind::Choices` variable comes out.
+- **Primary library** (`src/commands/doctor_cmd.rs:545-594`): uses `LibraryManager::new()` then `&mgr.inspect_library_index().primary`. `PrimaryState::Present` and `PrimaryState::FileMissing` are both reported as `compat.primary_library.ok` with the snippet count (0 for a missing file); `NoPrimary` and `NoLibraries` produce `compat.primary_library.missing`.
+- **`--check-shell` shell-init family** (`check_shell_init`, `:1070-1214`): a different code family from the audit's `compat.shell_syntax.*` one. `.unavailable` (`src/commands/doctor_cmd.rs:1110-1121`) and `.invalid` (`src/commands/doctor_cmd.rs:1183-1200`) become **Error** under `--strict` and Warning otherwise; `.error` (`src/commands/doctor_cmd.rs:1128-1137`, `src/commands/doctor_cmd.rs:1141-1153`, `src/commands/doctor_cmd.rs:1201-1212`) means the init generation or the syntax check itself failed; `.unknown` (`src/commands/doctor_cmd.rs:1075-1087`) means the shell name is not one of the three.
 
 ## Sync diagnostics (`--sync` and the tail of `--compatibility`)
 
-`append_sync_diagnostics(report, compat_mode)` (`doctor_cmd.rs:165-184`) calls `status_snapshot::capture_snapshot()` and maps every `StatusDiagnostic` into a `CompatibilityDiagnostic` via `map_snapshot_diagnostic` (`:70-163`).
+`append_sync_diagnostics(report, compat_mode)` (`src/commands/doctor_cmd.rs:167-186`) calls `status_snapshot::capture_snapshot()` and maps every `StatusDiagnostic` into a `CompatibilityDiagnostic` via `map_snapshot_diagnostic` (`:70-161`).
 
-- `--sync` alone uses `compat_mode = false`: the snapshot's native severities are preserved, including `Error` (`doctor_cmd.rs:1276-1282`).
+- `--sync` alone uses `compat_mode = false`: the snapshot's native severities are preserved, including `Error` (`src/commands/doctor_cmd.rs:1265-1271`).
 - `--compatibility` uses `compat_mode = true`: the `CONFIG_LOAD_FAILED` severity is downgraded from Error to Warning for backward compatibility (`doctor_cmd.rs:68-70`).
 
-A summary diagnostic `compat.sync.checked` is always pushed first so the report shows that sync was inspected (`doctor_cmd.rs:168-177`).
+A summary diagnostic `compat.sync.checked` is always pushed first so the report shows that sync was inspected (`src/commands/doctor_cmd.rs:171-179`).
 
 ## File analysis (`--pet-file`, `--library`)
 
-`build_pet_report(source_path, content, strict, existing_library_names)` (`doctor_cmd.rs:201-370`):
+`build_pet_report(source_path, content, strict, existing_library_names)` (`src/commands/doctor_cmd.rs:203-360`):
 
-1. `detect_unknown_fields(content)` on the raw TOML (`doctor_cmd.rs:211`).
-2. `parse_pet_toml(content)`; a parse failure sets `has_toml_error` / `toml_error_detail` and **returns early** (`:215-222`).
-3. `analyze_entry(i, pet)` per entry (`:227-230`).
-4. `detect_unsupported_concepts(&pet_snippets, &mut report)` (`:233`) — unmatched `<` / `>` in a command produce `W-MALFORMED-VAR`, and a non-empty `folders` field produces `I-FIELD-FOLDERS` (`:373-434`). The angle-bracket scan skips escaped characters (`\`) (`:380-384`).
-5. **Destination conflict** (`:236-254`): the source file stem is sanitized with `sanitize_library_name` (`:437-467` — lowercase, non-alphanumerics → `-`, collapse runs, trim hyphens, fallback `"imported"`). If a library with that name already exists, `W-DEST-CONFLICT` warns that the import will need `--merge` or `--replace`.
-6. **Within-source duplicates** via `detect_duplicates` (`:257-259`).
-7. **Normalization preview** (`:262-301`): zero timestamps, a non-empty `device_id` / `deleted` flag, and a pre-existing `id` — each recorded as a `NormalizationRecord` describing what import *would* do.
-8. **Detected capabilities** (`:304-343`): `toml_format`, `snippet_count=<N>`, and conditionally `variables`, `choice_variables`, `output_fields`, `tags`.
-9. **Recommended import command** (`:345-357`): `snp import pet <path>`, or a commented-out version prefixed with "# Resolve errors first, then run:" when the report contains errors.
-10. A default suggestion "Fix this entry before importing" is attached to every error diagnostic that lacks one (`:359-364`).
+1. `detect_unknown_fields(content)` on the raw TOML (`src/commands/doctor_cmd.rs:212-213`).
+2. `parse_pet_toml(content)`; a parse failure sets `has_toml_error` / `toml_error_detail` and **returns early** (`src/commands/doctor_cmd.rs:215-222`).
+3. `analyze_entry(i, pet)` per entry (`src/commands/doctor_cmd.rs:226-229`).
+4. `detect_unsupported_concepts(&pet_snippets, &mut report)` (`src/commands/doctor_cmd.rs:231`) — unmatched `<` / `>` in a command produce `W-MALFORMED-VAR`, and a non-empty `folders` field produces `I-FIELD-FOLDERS` (`src/commands/doctor_cmd.rs:363-420`). The angle-bracket scan skips escaped characters (`\`) (`src/commands/doctor_cmd.rs:369-372`).
+5. **Destination conflict** (`:423-453`): the source file stem is sanitized with `sanitize_library_name` (`:423-453` — lowercase, non-alphanumerics → `-`, collapse runs, trim hyphens, fallback `"imported"`). If a library with that name already exists, `W-DEST-CONFLICT` warns that the import will need `--merge` or `--replace`.
+6. **Within-source duplicates** via `detect_duplicates` (`src/commands/doctor_cmd.rs:253-255`).
+7. **Normalization preview** (`src/commands/doctor_cmd.rs:257-293`): zero timestamps, a non-empty `device_id` / `deleted` flag, and a pre-existing `id` — each recorded as a `NormalizationRecord` describing what import *would* do.
+8. **Detected capabilities** (`src/commands/doctor_cmd.rs:295-335`): `toml_format`, `snippet_count=<N>`, and conditionally `variables`, `choice_variables`, `output_fields`, `tags`.
+9. **Recommended import command** (`src/commands/doctor_cmd.rs:337-348`): `snp import pet <path>`, or a commented-out version prefixed with "# Resolve errors first, then run:" when the report contains errors.
+10. A default suggestion "Fix this entry before importing" is attached to every error diagnostic that lacks one (`src/commands/doctor_cmd.rs:350-354`).
 
-`--library <NAME_OR_PATH>` resolves the target with `resolve_library_path` (`:1049-1069`): a literal file path wins; otherwise `<config>/libraries/<name>.toml`; otherwise "Library not found". The file is then read through the same `read_source_file` path and analysed identically to a Pet file.
+`--library <NAME_OR_PATH>` resolves the target with `resolve_library_path` (`:1035-1055`): a literal file path wins; otherwise `<config>/libraries/<name>.toml`; otherwise "Library not found". The file is then read through the same `read_source_file` path and analysed identically to a Pet file.
 
 ## Strict mode
 
-`--strict` elevates the following warning codes to errors (`doctor_cmd.rs:53-63`, applied by `apply_strict_elevation` at `:187-198`):
+`--strict` elevates the following warning codes to errors (`doctor_cmd.rs:189-200`, applied by `apply_strict_elevation` at `:189-200`):
 
 ```rust
 const STRICT_WARNING_CODES: &[&str] = &[
@@ -144,18 +144,18 @@ const STRICT_WARNING_CODES: &[&str] = &[
 ];
 ```
 
-Note this list is **doctor's own** and differs from `validate`'s `STRICT_CODES` (`validate_cmd.rs:708-713`).
+Note this list is **doctor's own** and differs from `validate`'s `STRICT_CODES` (`src/commands/validate_cmd.rs:664-677`).
 
-`check_shell_init` also uses `strict` to choose Error over Warning for an unavailable shell or an invalid syntax check (`doctor_cmd.rs:1119-1137`, `:1196-1212`).
+`check_shell_init` also uses `strict` to choose Error over Warning for an unavailable shell or an invalid syntax check (`doctor_cmd.rs:1070-1214`, `src/commands/doctor_cmd.rs:1185-1189`).
 
 ## Output and exit codes
 
 | Mode | Stream | Content |
 |---|---|---|
-| `--report json` | stdout | the serialized `DoctorReport` (`doctor_cmd.rs:1297-1302`) |
+| `--report json` | stdout | the serialized `DoctorReport` (`src/commands/doctor_cmd.rs:1280-1290`) |
 | `--report human` (default) | stderr | the rendered report — see `doctor_report.md` |
 
-Exit outcome (`doctor_cmd.rs:1305-1317`):
+Exit outcome (`src/commands/doctor_cmd.rs:1292-1303`):
 
 | Condition | Outcome | Exit code |
 |---|---|---|
@@ -174,7 +174,7 @@ Exit outcome (`doctor_cmd.rs:1305-1317`):
 | Journal | None. |
 | Writes | None. The only side effects are reading files and spawning helper processes (`which`, `snp select --help`, `snp new --help`, `snp shell init`, the shell syntax checker). |
 
-The only temp file doctor creates is the shell-init syntax-check fixture, which `tempfile::NamedTempFile` removes on drop (`doctor_cmd.rs:1140-1154`).
+The only temp file doctor creates is the shell-init syntax-check fixture, which `tempfile::NamedTempFile` removes on drop (`doctor_cmd.rs:1125-1139`).
 
 ## Key Files
 
@@ -202,9 +202,9 @@ The only temp file doctor creates is the shell-init syntax-check fixture, which 
 ## Gotchas
 
 - **A mode is mandatory.** `snp doctor` with no flags is an error, not an environment audit.
-- `--compatibility` **downgrades** `CONFIG_LOAD_FAILED` from Error to Warning, while `--sync` keeps the snapshot's native severity (`doctor_cmd.rs:68-70`, `:1276-1282`). The same underlying condition therefore yields different exit codes in the two modes.
+- `--compatibility` **downgrades** `CONFIG_LOAD_FAILED` from Error to Warning, while `--sync` keeps the snapshot's native severity (`doctor_cmd.rs:68-70`, `src/commands/doctor_cmd.rs:1265-1271`). The same underlying condition therefore yields different exit codes in the two modes.
 - The environment audit spawns **child processes** (`which`, `snp select --help`, `snp new --help`, `snp shell init`). In an environment where `snp` is not on `PATH`, the acquisition-flag checks will report "missing" even though the running binary supports them.
 - `compat.pet_toml.error` is the only `Error` severity produced by the environment audit itself; every other environment problem is a Warning.
-- `--library` accepts a **path or a name**. A relative path that happens to exist on disk wins over the name lookup (`doctor_cmd.rs:1050-1053`).
+- `--library` accepts a **path or a name**. A relative path that happens to exist on disk wins over the name lookup (`src/commands/doctor_cmd.rs:1036-1039`).
 - The doctor strict-code list and the validate strict-code list are **different**. A code elevated by one is not necessarily elevated by the other.
-- `W-DEST-CONFLICT` compares against existing library **names** using doctor's `sanitize_library_name`, which is a separate implementation from the import layer's `derive_library_name` (`import_cmd.rs:48-89`). The two sanitizers agree today but are not shared code.
+- `W-DEST-CONFLICT` compares against existing library **names** using doctor's `sanitize_library_name`, which is a separate implementation from the import layer's `derive_library_name` (`import_cmd.rs:48-87`). The two sanitizers agree today but are not shared code.

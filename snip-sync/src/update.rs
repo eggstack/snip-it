@@ -4,13 +4,13 @@
 //! supplies the binary and checksum. The running server is updated only after
 //! the candidate has passed integrity and identity checks.
 //!
-//! NOTE (Plans 014 and 017): this updater intentionally still shells out to
-//! external `curl` instead of sharing `snp`'s in-process eggfetch-core
-//! transport. Plan 017's controlled same-toolchain lean `eggfetch-core 0.2.0`
-//! trial grew this deliberately small server binary from 3,833,152 to
-//! 5,145,224 bytes (+34.23%), past the plan's 10% material-growth gate. The
-//! server remains on curl; do not consolidate this adapter without re-running
-//! the measurement and preserving equivalent updater behavior.
+//! NOTE: this updater intentionally still shells out to external `curl`
+//! instead of sharing `snp`'s in-process eggfetch-core transport. A
+//! controlled same-toolchain lean `eggfetch-core 0.2.0` trial grew this
+//! deliberately small server binary from 3,833,152 to 5,145,224 bytes
+//! (+34.23%), past the 10% material-growth gate. The server remains on
+//! curl; do not consolidate this adapter without re-running the measurement
+//! and preserving equivalent updater behavior.
 
 use semver::Version;
 use serde::Deserialize;

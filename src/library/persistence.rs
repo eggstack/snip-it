@@ -59,7 +59,6 @@ fn normalize_snippet_ids(snippets: &mut [Snippet]) {
 
     for snippet in snippets.iter_mut() {
         if snippet.id.is_empty() {
-            // Compute a deterministic fingerprint from stable user data.
             let key = snippet_content_key(snippet);
             let new_id = next_free_id(&key, &mut content_fingerprints, &taken, |idx| {
                 deterministic_legacy_id(snippet, idx)
@@ -395,7 +394,6 @@ pub fn backup_library(path: &Path) -> SnipResult<Option<PathBuf>> {
     fs::create_dir_all(&backup_dir)
         .map_err(|e| SnipError::io_error("create backup directory", backup_dir.clone(), e))?;
 
-    // Clean up old backups (keep at most 10 per library)
     cleanup_old_backups(&backup_dir, path)?;
 
     let timestamp = time::OffsetDateTime::now_utc()

@@ -10,6 +10,14 @@ HTTP, normally on loopback, and should sit behind a TLS-terminating reverse
 proxy for a remote deployment. `TLS_ENABLED=true` only acknowledges that an
 upstream proxy is providing TLS; it does not turn on TLS inside `snip-sync`.
 
+For a same-host proxy, keep both listeners on loopback and expose only the
+proxy. For a proxy on a separate host or container network, bind only to the
+private backend network and restrict backend access to the proxy with network
+policy. Setting `TLS_ENABLED=true` neither verifies the proxy nor protects
+traffic between it and the daemon. Direct local plaintext mode
+(`SNIP_SYNC_ALLOW_HTTP=true` without `TLS_ENABLED=true`) requires both
+resolved listener addresses to be loopback.
+
 ## Local quickstart
 
 This is the shortest path for trying the client and server on one machine.
@@ -352,3 +360,16 @@ on a remote host.
 - **Port in use**: run `snip-sync paths` and inspect the configured gRPC/HTTP ports.
 - **Health check fails**: request `curl http://127.0.0.1:50050/health` and inspect the server logs.
 - **Server will not stop**: use `snip-sync stop --force` only after confirming the PID with `snip-sync paths` and the process list.
+
+### Hosted account row limits
+
+With `SNIP_SYNC_HOSTED=true`, each account defaults to 20 library rows
+and 2,000 snippet rows. The default library, soft-deleted libraries and
+snippet tombstones count; editing an existing row at capacity is allowed.
+Set positive overrides with `SNIP_SYNC_MAX_ACCOUNT_LIBRARIES` and
+`SNIP_SYNC_MAX_ACCOUNT_SNIPPET_ROWS`. Private deployments remain unlimited
+unless an override is provided. Hosted enrollment remains closed unless
+explicitly enabled; see [Enrollment](ENROLLMENT.md). These are row limits,
+not byte quotas or database-size bounds. Soft deletion does not reclaim
+the allowance. Use independent disk capacity controls, safe enrollment
+and tested backups before offering public service.

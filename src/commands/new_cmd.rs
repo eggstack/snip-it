@@ -190,8 +190,8 @@ pub fn read_command_stdin<R: Read>(reader: R) -> SnipResult<String> {
 ///
 /// The resolved path must point at a regular file. Symlinks are followed and
 /// their targets are validated; broken symlinks, directories, FIFOs, sockets,
-/// and device nodes are rejected. See Workstream C in the Release 2 closure
-/// pass for the deliberate policy choice. The file is read as-is with no
+/// and device nodes are rejected. This is a deliberate policy choice. The
+/// file is read as-is with no
 /// trimming, normalization, or execution.
 pub fn read_file_command(path: &Path) -> SnipResult<String> {
     let metadata = std::fs::metadata(path).map_err(|e| {
@@ -655,7 +655,6 @@ pub fn run(
         })?;
     }
 
-    // Auto-sync trigger: notify after successful local commit (Workstream B1).
     crate::auto_sync::report_notification_result(crate::auto_sync::notify_mutation(
         crate::auto_sync::MutationKind::SnippetCreate,
         crate::auto_sync::MutationOrigin::User,
@@ -844,7 +843,7 @@ mod tests {
         }
     }
 
-    // --- Multiline from-reader tests (Workstream E) ---
+    // --- Multiline from-reader tests ---
 
     #[test]
     fn multiline_terminates_after_two_blank_lines() {

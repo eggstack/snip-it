@@ -258,7 +258,7 @@ fn find_item_by_txn_id<'a>(
 }
 
 // =============================================================================
-// Workstream B: Exact transaction recovery API
+// Exact transaction recovery API
 // =============================================================================
 
 // B1: Exact rollback with two journals changes only the selected transaction
@@ -580,7 +580,7 @@ fn test_legacy_rolled_back_recovery_removes_artifacts_and_journal() {
 }
 
 // =============================================================================
-// Workstream C: Repair collection and process semantics
+// Repair collection and process semantics
 // =============================================================================
 
 // C1: Dry-run reports each exact transaction ID and changes nothing

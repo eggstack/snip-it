@@ -71,19 +71,19 @@ surface. Check them on any change to local mutation or sync triggering.
 
 ### Security
 - **Path canonicalization**: Output paths and editor paths should be canonicalized before use
-- **TLS verification**: `src/sync.rs:1374` sets `.domain_name(host)` on `ClientTlsConfig` — verify it is still set after any TLS touch, don't regress it (deep dive: `architecture/sync.md`)
+- **TLS verification**: `src/sync.rs:1372` sets `.domain_name(host)` on `ClientTlsConfig` — verify it is still set after any TLS touch, don't regress it (deep dive: `architecture/sync.md`)
 - **Shell execution**: `src/commands/run_cmd.rs:107-113` intentionally uses `$SHELL` with `/bin/sh` fallback (test asserts both accepted) — don't "harden" it to hardcoded `/bin/sh` (deep dive: `architecture/commands/run_cmd.md`)
 - **Atomic file operations**: Use `fs::OpenOptions::create_new(true)` to prevent TOCTOU races
 
 ### Error Handling
 - **Error propagation**: Functions should return `Result` and propagate errors via `?`
-- **SnipError constructors**: Use `SnipError::io_error()`, `toml_error()`, `sync_failure()` etc. (`src/error.rs`); `CryptoError` converts via `impl From<CryptoError> for SnipError` (`src/error.rs:316`)
+- **SnipError constructors**: Use `SnipError::io_error()`, `toml_error()`, `sync_failure()` etc. (`src/error.rs`); `CryptoError` converts via `impl From<CryptoError> for SnipError` (`src/error.rs:315`)
 - **Silent failures**: Check for `let _ = ...` patterns that suppress errors without logging
 
 ### Sync
-- **Deleted snippets**: `deleted: true` snippets should be filtered from TUI display (in `get_snippet_data()`, `src/commands/mod.rs:285`)
+- **Deleted snippets**: `deleted: true` snippets should be filtered from TUI display (in `get_snippet_data()`, `src/commands/mod.rs:372`)
 - **Conflict resolution**: Live conflicts order by `(updated_at, device_id, SHA-256(synced fields))` — never reintroduce role-dependent `>=` server-wins comparisons; deletion wins over live content regardless of timestamp (deep dive: `architecture/sync.md`)
-- **Push-only counter**: `completed` should increment regardless of `has_failures` (`src/sync_commands.rs:838,841`)
+- **Push-only counter**: `completed` should increment regardless of `has_failures` (`src/sync_commands.rs:1002-1005`, `:1159-1176`)
 
 ### Known Historical Fixes (verify they're still in place)
 - Encryption keys are zeroized after use — `architecture/encryption.md`
@@ -91,8 +91,8 @@ surface. Check them on any change to local mutation or sync triggering.
 - Visual mode `y` copies commands (not descriptions) — `architecture/tui.md`
 - Premade writes are guarded by canonical containment, not the raw joined path — `architecture/commands/premade_cmd.md`
 - Health RPC verifies database connectivity via `db.ping()` — `architecture/server.md`
-- `CryptoError` converts to `SnipError::SyncFailure` via the `From` impl (`src/error.rs:316`)
-- `From<io::Error>` auto-conversion with kind-based operation strings (`src/error.rs:238`)
+- `CryptoError` converts to `SnipError::SyncFailure` via the `From` impl (`src/error.rs:351`)
+- `From<io::Error>` auto-conversion with kind-based operation strings (`src/error.rs:264`)
 
 ## Evergreen-reference checklist
 
@@ -104,7 +104,7 @@ a contract:
 1. **Public API inventory** (`docs/PUBLIC_API.md`): Every public item is accounted for and justified
 2. **Logical layers** (`docs/LOGICAL_LAYERS.md`): No internal types leak through public re-exports. This file is **executable** — `tests/architecture.rs` scans `src/` and fails on a lower layer gaining a higher-layer dependency. Update the doc and the test's constant lists together
 3. **Canonical operations**: each behavior-critical operation should have a single documented entry point. The historical analysis is in `docs/archive/CANONICAL_OPERATIONS.md`, but its `path:line` citations are stale — verify the current entry point in `architecture/` and in the source
-4. **Dead items**: Previously removed items (`AutoSyncPolicy.max_retries`, `STALE_LOCK_THRESHOLD_SECS`, a *public* `encryption::ct_eq`) stay removed from source and are not re-introduced. Verify no re-introduction — `ct_eq` still exists as a **private** helper (`src/encryption.rs:134`) and must stay private
+4. **Dead items**: Previously removed items (`AutoSyncPolicy.max_retries`, `STALE_LOCK_THRESHOLD_SECS`, a *public* `encryption::ct_eq`) stay removed from source and are not re-introduced. Verify no re-introduction — `ct_eq` still exists as a **private** helper (`src/encryption.rs:157`) and must stay private
 5. **`#[non_exhaustive]`**: mark new public enums that may gain variants. It is **not** blanket — see the note in `.skills/remediation-patterns.md` for which modules already carry it
 
 ## Verification Checklist

@@ -28,7 +28,7 @@ the transaction journal, the lock hierarchy, or the TOML fidelity rules — see
 | `AtomicWriteReport` | struct | `src/utils/atomic.rs:78` | What `atomic_replace` actually did |
 | `write_private_atomic` | fn | `src/utils/atomic.rs:305` | Simple atomic write of a string |
 | `atomic_replace` | fn | `src/utils/atomic.rs:376` | Durability-aware atomic replace |
-| `atomic_write_bytes` | fn | `src/utils/atomic.rs:474` | Convenience wrapper over `atomic_replace` |
+| `atomic_write_bytes` | fn | `src/utils/atomic.rs:468` | Convenience wrapper over `atomic_replace` |
 | `CopySourcePolicy` | enum | `src/utils/atomic.rs` | Source admission: contained or regular-file-only |
 | `CopyOptions` | struct | `src/utils/atomic.rs` | Source policy + durability for copies |
 | `read_copy_source` | fn | `src/utils/atomic.rs` | Admit and read a copy source (symlink/non-regular refused) |
@@ -60,14 +60,14 @@ code.
 
 | Class | File `sync_all` | Parent-dir fsync | Temp-file mode (Unix) | Symlink reject | Dir-fsync failure |
 |-------|-----------------|------------------|-----------------------|----------------|-------------------|
-| `DurableUserData` | **Yes** (`src/utils/atomic.rs:428-434`) | **Yes**, fail-closed (`:248-255`) | `0o600` (`:409-413`) | No | **Error** |
-| `SensitiveConfig` | **Yes** (`src/utils/atomic.rs:428-434`) | **Yes**, fail-closed (`:248-255`) | `0o600` (`:409-413`) | **Yes** (`:55`) | **Error** |
-| `RecoverableMetadata` | No | Best-effort, warn (`:258-266`) | `0o600` (`:409-413`) | No | Warning only |
+| `DurableUserData` | **Yes** (`src/utils/atomic.rs:425-431`) | **Yes**, fail-closed (`:248-255`) | `0o600` (`:407-411`) | No | **Error** |
+| `SensitiveConfig` | **Yes** (`src/utils/atomic.rs:425-431`) | **Yes**, fail-closed (`:248-255`) | `0o600` (`:407-411`) | **Yes** (`:55`) | **Error** |
+| `RecoverableMetadata` | No | Best-effort, warn (`:258-266`) | `0o600` (`:407-411`) | No | Warning only |
 
 > **Correction — permissions are `0o600` for every class.** The enum-level
 > doc comment (`src/utils/atomic.rs:17-20`) states that every variant applies
 > `mode(0o600)` to the temp file unconditionally, and the implementation sets
-> it that way (`src/utils/atomic.rs:409-413`); the renamed target inherits
+> it that way (`src/utils/atomic.rs:407-411`); the renamed target inherits
 > that inode's mode. The per-variant doc comment on `RecoverableMetadata`
 > (`src/utils/atomic.rs:32-33`) mentions only fsync and cleanup expectations,
 > not permissions. The three classes genuinely differ only in fsync behavior
@@ -75,7 +75,7 @@ code.
 >
 > The one way to get a non-`0o600` target is `preserve_permissions(true)`,
 > which snapshots the pre-existing mode and restores it after the rename
-> (`src/utils/atomic.rs:386-399`, `:442-457`). `for_durability` defaults it to
+> (`src/utils/atomic.rs:54-61`, `:54-61`). `for_durability` defaults it to
 > `false` (`src/utils/atomic.rs:58`).
 
 ### What "fail-closed" means
@@ -110,14 +110,14 @@ other platforms it returns
 > `Err` straight to `SnipError::io_error` — and `allow_dir_fsync_failure()` is
 > `false` in production builds (`src/utils/atomic.rs:205-214`) — **every**
 > `atomic_replace` with `DurableUserData` or `SensitiveConfig` returns an error
-> on Windows, after the rename at `src/utils/atomic.rs:438-439` has already
+> on Windows, after the rename at `src/utils/atomic.rs:434-435` has already
 > replaced the target. `write_private_atomic` is unaffected because its
-> `sync_parent_dir` call is compiled out entirely (`src/utils/atomic.rs:353-354`).
+> `sync_parent_dir` call is compiled out entirely (`src/utils/atomic.rs:216-267`).
 > Treat the durable classes as Unix-only in practice until this is reconciled.
 
 ### The test-only fsync seam
 
-`allow_dir_fsync_failure` (`src/utils/atomic.rs:205-214`) is the only place
+`allow_dir_fsync_failure` (`src/utils/atomic.rs:206-208`) is the only place
 the fail-closed behavior can be relaxed:
 
 | Build | Behavior |
@@ -166,8 +166,8 @@ pub struct AtomicWriteReport {
 | Field | Meaning |
 |-------|---------|
 | `target_existed` | whether the target path existed before the write (`src/utils/atomic.rs:383`) |
-| `bytes_written` | length of the byte slice handed to `atomic_replace` (`src/utils/atomic.rs:464`) |
-| `parent_sync_supported` | `Some(true)` = dir fsync succeeded; `Some(false)` = failed or unsupported; `None` = not probed (`RecoverableMetadata` skips the dir sync) (`src/utils/atomic.rs:85`, `:460`) |
+| `bytes_written` | length of the byte slice handed to `atomic_replace` (`src/utils/atomic.rs:457-461`) |
+| `parent_sync_supported` | `Some(true)` = dir fsync succeeded; `Some(false)` = failed or unsupported; `None` = not probed (`RecoverableMetadata` skips the dir sync) (`src/utils/atomic.rs:85`, `:454`) |
 
 > **Subtlety.** `target_existed` is computed with `target.exists()`
 > (`src/utils/atomic.rs:383`), which **follows** symlinks, while validation
@@ -246,11 +246,11 @@ The full-featured path. Ten steps, in order:
 | 2 | Record whether the target existed | `src/utils/atomic.rs:383` |
 | 3 | Validate the existing target (directories, FIFOs, sockets, devices; optionally symlinks) | `src/utils/atomic.rs:384` |
 | 4 | Snapshot the original permissions when `preserve_permissions` is set and the target existed | `src/utils/atomic.rs:386-399` |
-| 5 | Compute the temp path `{uuid}.tmp` in the same directory and arm the guard | `src/utils/atomic.rs:401-402` |
+| 5 | Compute the temp path `{uuid}.tmp` in the same directory and arm the guard | `src/utils/atomic.rs:400-401` |
 | 6 | Create the temp file with `create_new(true)`; on Unix `mode(0o600)` | `src/utils/atomic.rs:404-417` |
-| 7 | `write_all(bytes)` then `flush()` | `src/utils/atomic.rs:419-424` |
-| 8 | `sync_all()` — only for `DurableUserData` and `SensitiveConfig` | `src/utils/atomic.rs:428-434` |
-| 9 | `fs::rename` over the target, then `guard.persist()` | `src/utils/atomic.rs:438-440` |
+| 7 | `write_all(bytes)` then `flush()` | `src/utils/atomic.rs:417-421` |
+| 8 | `sync_all()` — only for `DurableUserData` and `SensitiveConfig` | `src/utils/atomic.rs:425-431` |
+| 9 | `fs::rename` over the target, then `guard.persist()` | `src/utils/atomic.rs:434-436` |
 | 10 | Restore the original permissions if requested (best-effort; errors ignored) | `src/utils/atomic.rs:442-457` |
 
 Then the parent directory is synced and the report is returned
@@ -266,11 +266,11 @@ returns an error while the new content is already in place.
 
 | Stage | Unix behavior | Source |
 |-------|---------------|--------|
-| Temp file creation | `mode(0o600)` in `atomic_replace`; `mode(0o600)` in `write_private_atomic` | `src/utils/atomic.rs:409-413`, `:319` |
+| Temp file creation | `mode(0o600)` in `atomic_replace`; `mode(0o600)` in `write_private_atomic` | `src/utils/atomic.rs:407-411`, `:319` |
 | After rename | The target inherits the temp inode's mode → `0o600` | — |
 | `preserve_permissions(true)` | The pre-existing mode is snapshotted **before** the write and re-applied **after** the rename | `src/utils/atomic.rs:386-399`, `:442-457` |
-| Permission restore failure | Ignored — the write is not failed | `src/utils/atomic.rs:448-451` |
-| Non-Unix | No creation-time knob; the file inherits the parent directory's ACLs | `src/utils/atomic.rs:300-304`, `:331-334`, `:453-456` |
+| Permission restore failure | Ignored — the write is not failed | `src/utils/atomic.rs:443-446` |
+| Non-Unix | No creation-time knob; the file inherits the parent directory's ACLs | `src/utils/atomic.rs:300-304`, `:331-334`, `:448-451` |
 
 The intent of `0o600` is that newly written config and library files never
 briefly exist with broader default permissions
@@ -280,8 +280,8 @@ Two tests pin this behavior:
 
 | Test | Assertion | Source |
 |------|-----------|--------|
-| `test_atomic_replace_durable_user_data_syncs` | a `DurableUserData` target is `0o600` — "User data must not be group/world-readable either" | `src/utils/atomic.rs:628-643` |
-| `test_atomic_replace_preserves_permissions` | with `preserve_permissions = true` and a pre-existing `0o644` file, the result is `0o644` | `src/utils/atomic.rs:647-662` |
+| `test_atomic_replace_durable_user_data_syncs` | a `DurableUserData` target is `0o600` — "User data must not be group/world-readable either" | `src/utils/atomic.rs:732-748` |
+| `test_atomic_replace_preserves_permissions` | with `preserve_permissions = true` and a pre-existing `0o644` file, the result is `0o644` | `src/utils/atomic.rs:751-768` |
 
 ---
 
@@ -326,16 +326,16 @@ protected by default.
 ```rust
 pub fn hash_file(path: &Path) -> SnipResult<String>
 ```
-— `src/utils/atomic.rs:501`
+— `src/utils/atomic.rs:605`
 
 Computes the SHA-256 hex digest of a file by streaming through a `BufReader`
-with an 8 KiB buffer (`src/utils/atomic.rs:505-508`), so arbitrarily large
+with an 8 KiB buffer (`src/utils/atomic.rs:610-612`), so arbitrarily large
 files never require an in-memory copy. `hex_encode`
-(`src/utils/atomic.rs:484-491`) renders the digest as lowercase hex with a
+(`src/utils/atomic.rs:584-595`) renders the digest as lowercase hex with a
 single pre-allocated `String`.
 
 `crate::transaction::hash_file` delegates here
-(`src/transaction.rs:2142-2144`) so the two cannot diverge. The digest is
+(`src/transaction.rs:2111-2113`) so the two cannot diverge. The digest is
 computed **from the live file on disk**, not from a source buffer.
 
 ---
@@ -347,33 +347,33 @@ computed **from the live file on disk**, not from a source buffer.
 | Caller | Content | Temp prefix | Source |
 |--------|---------|-------------|--------|
 | `write_library_file` | library file content | caller's | `src/library/persistence.rs:17` |
-| `save_library_internal` | `toml::to_string_pretty` of the snippet library | library file stem, else `"snippets"` | `src/library/persistence.rs:368` |
-| `save_snippets` | `toml::to_string_pretty` of the config | config file stem, else `"config"` | `src/commands/mod.rs:330` |
-| `LibraryManager::save_config` | `toml::to_string_pretty` of `libraries.toml` | `"libraries"` | `src/library/manager.rs:899` |
-| Transaction journals | journal TOML | `"txn"` | `src/transaction.rs:1057`, `:1067` |
-| Sync settings | sync settings TOML | `"sync"` | `src/config/sync_settings.rs:496` |
-| Import report | JSON report | `"import-report"` | `src/commands/import_cmd.rs:556` |
-| Backup manifest | manifest TOML | `"manifest"` | `src/commands/backup_archive.rs:324` |
+| `save_library_internal` | `toml::to_string_pretty` of the snippet library | library file stem, else `"snippets"` | `src/library/persistence.rs:367` |
+| `save_snippets_at` | `toml::to_string_pretty` of the config | config file stem, else `"config"` | `src/commands/mod.rs:331` |
+| `LibraryManager::save_config` | `toml::to_string_pretty` of `libraries.toml` | `"libraries"` | `src/library/manager.rs:918` |
+| Transaction journals | journal TOML | `"txn"` | `src/transaction.rs:1048`, `:1058` |
+| Sync settings | sync settings TOML | `"sync"` | `src/config/sync_settings.rs:573` |
+| Import report | JSON report | `"import-report"` | `src/commands/import_cmd.rs:535` |
+| Backup manifest | manifest TOML | `"manifest"` | `src/commands/backup_archive.rs:331` |
 | Usage index | usage index | `"usage"` | `src/usage.rs:161` |
 
 ### `atomic_replace`
 
 | Caller | Class | Source |
 |--------|-------|--------|
-| Transaction rollback — restore the original file bytes | `DurableUserData` | `src/transaction.rs:1908` |
-| `snp select --output` — write the selected command | `DurableUserData` | `src/commands/select_cmd.rs:119-123` |
-| Sync recovery marker — record the pending sync intent | `DurableUserData` | `src/sync_commands.rs:58-62` |
-| Restore — install a staged library file | `SensitiveConfig` / `DurableUserData` (per target) | `src/commands/restore_cmd.rs:990` |
-| Restore — install a restored non-library file | `SensitiveConfig` / `DurableUserData` (per target) | `src/commands/restore_cmd.rs:1487`, `:1550` |
-| Restore — install the restored `sync.toml` | `SensitiveConfig` | `src/commands/restore_cmd.rs:1599` |
+| Transaction rollback — restore the original file bytes | `DurableUserData` | `src/transaction.rs:1884` |
+| `snp select --output` — write the selected command | `DurableUserData` | `src/commands/select_cmd.rs:123-127` |
+| Sync recovery marker — record the pending sync intent | `DurableUserData` | `src/sync_commands.rs:61-65` |
+| Restore — install a staged library file | `SensitiveConfig` / `DurableUserData` (per target) | `src/commands/restore_cmd.rs:946-951` |
+| Restore — install a restored non-library file | `SensitiveConfig` / `DurableUserData` (per target) | `src/commands/restore_cmd.rs:1418-1427`, `src/commands/restore_cmd.rs:1480-1489` |
+| Restore — install the restored `sync.toml` | `SensitiveConfig` | `src/commands/restore_cmd.rs:1535-1537` |
 
 ### `atomic_write_bytes`
 
 | Caller | Class | Source |
 |--------|-------|--------|
-| Theme config save | `SensitiveConfig` | `src/ui/theme.rs:558-562` |
-| Auto-sync status file | `DurableUserData` | `src/auto_sync/status.rs:167-172` |
-| Auto-sync pending marker | `DurableUserData` | `src/auto_sync/pending.rs:390-395` |
+| Theme config save | `SensitiveConfig` | `src/ui/theme.rs:557-561` |
+| Auto-sync status file | `DurableUserData` | `src/auto_sync/status.rs:168-173` |
+| Auto-sync pending marker | `DurableUserData` | `src/auto_sync/pending.rs:393-398` |
 
 > **Gap worth noting.** `RecoverableMetadata` has **no production call sites**
 > today — every production caller uses one of the two durable classes
@@ -402,11 +402,11 @@ computed **from the live file on disk**, not from a source buffer.
 1. **Every write goes through a same-directory temp file and a rename.**
    The temp file is never partially visible at the target path.
 2. **The temp file is `0o600` on Unix for every durability class**
-   (`src/utils/atomic.rs:409-413`, `:319`).
+   (`src/utils/atomic.rs:407-411`, `:319`).
 3. **`DurableUserData` and `SensitiveConfig` fail closed** when the parent
    directory cannot be fsynced (`src/utils/atomic.rs:248-255`).
 4. **`RecoverableMetadata` never fsyncs the file** and only best-effort
-   fsyncs the directory (`src/utils/atomic.rs:258-266`, `:428-434`).
+   fsyncs the directory (`src/utils/atomic.rs:258-266`, `:425-431`).
 5. **A symlink at the target is replaced, never followed**
    (`src/utils/atomic.rs:119-121`).
 6. **`reject_symlink` defaults to `true` only for `SensitiveConfig`**
@@ -414,15 +414,15 @@ computed **from the live file on disk**, not from a source buffer.
 7. **The temp file is cleaned up on every failure path** — see
    [tempfile_guard.md](tempfile_guard.md).
 8. **`hash_file` hashes the live file**, not a source buffer
-   (`src/utils/atomic.rs:501-519`).
+   (`src/utils/atomic.rs:597-623`).
 
 ---
 
 ## Gotchas
 
 - **Do not rely on `Durability` to change the file mode.** It does not — the
-  mode is always `0o600` on Unix (`src/utils/atomic.rs:409-413`). The
-  `Durability` doc comments at `src/utils/atomic.rs:24-34` say otherwise and
+  mode is always `0o600` on Unix (`src/utils/atomic.rs:407-411`). The
+  `Durability` doc comments at `src/utils/atomic.rs:23-35` say otherwise and
   are stale.
 - **Do not use `write_private_atomic` where target validation matters.** It
   never calls `validate_target`; use `atomic_replace` when the target must be
@@ -433,7 +433,7 @@ computed **from the live file on disk**, not from a source buffer.
   Windows.** The call is `#[cfg(unix)]` (`src/utils/atomic.rs:353-354`).
 - **Do not treat an error from `atomic_replace` after the rename as a
   rollback.** The rename is step 9 of 10; the permission restore and the
-  parent-dir sync come after it (`src/utils/atomic.rs:438-460`).
+  parent-dir sync come after it (`src/utils/atomic.rs:434-454`).
 - **Do not enable `SNP_ALLOW_DIR_FSYNC_FAILURE` outside a
   `test-support` build.** The production implementation ignores it entirely
   (`src/utils/atomic.rs:210-214`).

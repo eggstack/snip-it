@@ -1,4 +1,4 @@
-//! Plan 010: supported public-API smoke test.
+//! Supported public-API smoke test.
 //!
 //! Proves the documented `snip_it` library surface still resolves after the
 //! module-boundary decomposition (`src/library/`, `src/config/`). Every

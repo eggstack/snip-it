@@ -1,4 +1,4 @@
-//! Canary non-execution tests (Workstream K).
+//! Canary non-execution tests.
 //!
 //! Verifies that read-only commands never execute snippet commands,
 //! even when the snippet contains shell metacharacters or malicious content.

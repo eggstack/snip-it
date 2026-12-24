@@ -120,9 +120,9 @@ correctness bug**, not a style issue.
 
 | Function | Effect | Use for |
 |----------|--------|---------|
-| `resolve_selector(&selector)` (`src/selector.rs:736`) | Constructs `LibraryManager`, calls `ensure_library_mode()` — **can migrate, create, and rewrite metadata** | Commands that already own recovery/gating |
-| `resolve_selector_readonly(&selector)` (`src/selector.rs:678`) | Uses `readonly_library_sources()` — no migration, no directory creation, no metadata rewrite | Read-only commands, MCP, inspection |
-| `resolve_exact_target(...)` (`src/selector.rs:659`) | Builds an exact selector and delegates to the **mutating** resolver | Mutating callers needing ID/description/command matching |
+| `resolve_selector(&selector)` (`src/selector.rs:732`) | Constructs `LibraryManager`, calls `ensure_library_mode()` — **can migrate, create, and rewrite metadata** | Commands that already own recovery/gating |
+| `resolve_selector_readonly(&selector)` (`src/selector.rs:674`) | Uses `readonly_library_sources()` — no migration, no directory creation, no metadata rewrite | Read-only commands, MCP, inspection |
+| `resolve_exact_target(...)` (`src/selector.rs:655`) | Builds an exact selector and delegates to the **mutating** resolver | Mutating callers needing ID/description/command matching |
 
 - MCP is read-only, so it must never reach the mutating `resolve_selector`.
   Only `snippet_get` calls `resolve_selector_readonly` directly
@@ -148,8 +148,8 @@ paths:
   (`src/selector.rs:65-71`) → `LibraryScope::AllLibraries`. Used by `snp get`,
   exact-mode `run`/`clip`/`edit`, and MCP `snippet_get`.
 - **Read-only library path** — `LibraryManager::resolve_readonly_sources`
-  (`src/library/manager.rs:295-336`) matches the literal `"all"` itself, in
-  three separate arms (`:303`, `:313`, `:325`). Used by `snp list`,
+  (`src/library/manager.rs:287-339`) matches the literal `"all"` itself, in
+  three separate arms (`src/library/manager.rs:306`, `src/library/manager.rs:316`, `src/library/manager.rs:328`). Used by `snp list`,
   `load_readonly_snippets`, and MCP `snippets_list` / `snippets_search`.
 
 They agree today, but they are separate code — changing one does not change
@@ -161,7 +161,7 @@ definition of `"all"` handling"; that is true only of the selector path.)
 - **Read-only library path** understands `"all"` independently. Used by
   `snp list`, `load_readonly_snippets`, and MCP `snippets_list` /
   `snippets_search`.
-- **`commands::get_library_path`** (`src/commands/mod.rs:92`) does **not**:
+- **`commands::get_library_path`** (`src/commands/mod.rs:93`) does **not**:
   it calls `get_library_by_filename("all")` and returns `library_not_found`.
   Used by the single-library mutating commands (`snp new`, `snp edit`).
 - **`snp search` rejects `"all"` on purpose.** Its interactive selector edits
@@ -172,7 +172,7 @@ definition of `"all"` handling"; that is true only of the selector path.)
 So `snp get --library all` and `snp list --library all` work, and
 `snp search --library all` is a deliberate, accurate error. `all` is also a
 **reserved library name** — `validate_library_name` rejects it
-(`src/library/model.rs:247-252`), so `snp library create all` fails.
+(`src/library/model.rs:279-289`), so `snp library create all` fails.
 
 Read-only commands must resolve through `commands::load_readonly_snippets`
 (`src/commands/mod.rs:170-190`) → `library::readonly_library_sources`, never

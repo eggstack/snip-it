@@ -28,7 +28,7 @@ reached through a selector instead of a picker.
 | `--json` | bool | `false` | Pretty `DeleteJsonOutput` |
 
 At least one of the four selectors is required
-(`delete_cmd.rs:88-95`). `--library all` is refused with an explicit error
+(`delete_cmd.rs:82-91`). `--library all` is refused with an explicit error
 (`delete_cmd.rs:97-108`): a delete tombstones one snippet in one library
 file, and the cross-library scope is a bulk operation, which is out of
 scope for this milestone. `snp search` refuses the same scope for the same
@@ -40,12 +40,12 @@ reason (`src/commands/search_cmd.rs:32-44`).
 
 ## The shared primitive
 
-`commands::delete_snippet` (`src/commands/mod.rs:744`) is the **only**
+`commands::delete_snippet` (`src/commands/mod.rs:904`) is the **only**
 implementation of the delete sequence. It takes a library path, a target
 identifier, and a sync trigger, and performs, in one place:
 
 1. the mutation gate and the local-data lock, through
-   `library::update_library` (`src/library/persistence.rs:294`);
+   `library::update_library` (`src/library/persistence.rs:293`);
 2. the re-read of the library inside the critical section, so a snippet
    created elsewhere while the caller was resolving its target is not
    overwritten by a stale in-memory copy;
@@ -64,8 +64,8 @@ identifier, and a sync trigger, and performs, in one place:
 The primitive contains no picker-specific logic: no display index and no
 in-memory mirror. The interactive path mirrors the tombstone into the
 picker's in-memory copy itself, in `commands::apply_snippet_delete`
-(`src/commands/mod.rs:836`), which the TUI selection loop calls
-(`src/commands/mod.rs:611-620`).
+(`src/commands/mod.rs:996`), which the TUI selection loop calls
+(`src/commands/mod.rs:631`).
 
 When the target cannot be tombstoned, the mutation closure fails, so
 `update_library` never reaches its save and the library file is left
@@ -76,7 +76,7 @@ matches nothing) — two distinct verdicts, not a generic error.
 
 ### Sync trigger
 
-`DeleteSyncTrigger` (`src/commands/mod.rs:684`) selects what happens after
+`DeleteSyncTrigger` (`src/commands/mod.rs:844`) selects what happens after
 the commit:
 
 | Trigger | Behavior |
@@ -93,10 +93,10 @@ when `--sync` was passed (`src/commands/mod.rs:551-561`).
 
 1. Reject an empty selector set (usage error) and the `all` scope.
 2. Build the selector through `selector::exact_selector`
-   (`src/selector.rs:601`) and apply `ResolutionPolicy::Unique` — a delete
+   (`src/selector.rs:630-637`) and apply `ResolutionPolicy::Unique` — a delete
    never fans out. The targeting fields are re-applied on top, exactly as
-   `snp get` does (`src/commands/get_cmd.rs:149-165`).
-3. `selector::resolve_selector` (`src/selector.rs:703`) — the **mutating**
+   `snp get` does (`src/commands/get_cmd.rs:147-163`).
+3. `selector::resolve_selector` (`src/selector.rs:732`) — the **mutating**
    member of the selector family, which runs `ensure_library_mode()`.
    That is the right resolver here because the command mutates.
 4. `One(match)` → `delete_snippet(match.library_path, match.snippet.id,
@@ -151,13 +151,13 @@ prints one.
 
 ## Startup behavior
 
-`command_behavior()` (`src/main.rs:923`) classifies both spellings as
+`command_behavior()` (`src/main.rs:965`) classifies both spellings as
 mutating:
 
 | Spelling | Policy | Services |
 |----------|--------|----------|
-| `snp delete` | `StartupRecoveryPolicy::Allow` | `StartupServices::Logging` (`src/main.rs:1014`) |
-| `snp data delete` | `StartupRecoveryPolicy::Allow` | `StartupServices::Logging` (`src/main.rs:999`) |
+| `snp delete` | `StartupRecoveryPolicy::Allow` | `StartupServices::Logging` (`src/main.rs:1035-1044`) |
+| `snp data delete` | `StartupRecoveryPolicy::Allow` | `StartupServices::Logging` (`src/main.rs:1022-1023`) |
 
 `Allow` permits startup recovery (a preserved pending sync generation is
 retried) and `Logging` initializes the file log and the audit service.
@@ -166,9 +166,9 @@ to bypass the startup-recovery policy.
 
 ## The `snp data delete` mirror
 
-`DataCommands::Delete` (`src/main.rs:298`) reuses the same `DeleteArgs`
+`DataCommands::Delete` (`src/main.rs:305-306`) reuses the same `DeleteArgs`
 type, and both spellings route through the single-path handler
-`handle_delete` (`src/main.rs:477`) — the same code path the other five
+`handle_delete` (`src/main.rs:487`) — the same code path the other five
 mirrored commands use. `snp data delete` behaves identically to
 `snp delete`, including the startup-recovery policy.
 
@@ -217,8 +217,8 @@ mirrored commands use. `snp data delete` behaves identically to
 - `src/library/persistence.rs` — `update_library` (gate, lock, re-read,
   durable save).
 - `src/outcome.rs` — `CliOutcome` and the exit-code table.
-- `src/main.rs` — dispatch (`src/main.rs:889`, `src/main.rs:909`) and
-  `command_behavior()` (`src/main.rs:999`, `src/main.rs:1014`).
+- `src/main.rs` — dispatch (`src/main.rs:907-909`, `src/main.rs:930-932`) and
+  `command_behavior()` (`src/main.rs:965-1076`).
 
 ## File / line references
 
@@ -226,10 +226,10 @@ mirrored commands use. `snp data delete` behaves identically to
   `DeleteStatus`: `:58`; `run`: `:81`; `report_outcome`: `:169`;
   `emit_result`: `:194`; `report_ambiguous`: `:229`;
   `scope_library_path`: `:258`; `probe_deleted_target`: `:278`
-- Primitive: `src/commands/mod.rs:744` (`delete_snippet`); trigger enum:
-  `:684`; outcome enum: `:697`; TUI wrapper: `:836`
-- Selector: `src/selector.rs:601` (`exact_selector`), `:703`
+- Primitive: `src/commands/mod.rs:904` (`delete_snippet`); trigger enum:
+  `:844`; outcome enum: `:857`; TUI wrapper: `:996`
+- Selector: `src/selector.rs:630` (`exact_selector`), `:732`
   (`resolve_selector`)
-- Dispatch: `src/main.rs:204` (`Commands::Delete`), `:298`
-  (`DataCommands::Delete`), `:477` (`handle_delete`), `:889`/`:909`
+- Dispatch: `src/main.rs:209` (`Commands::Delete`), `:306`
+  (`DataCommands::Delete`), `:487` (`handle_delete`), `:907`/`:930`
   (dispatch arms)

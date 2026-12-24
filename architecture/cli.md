@@ -25,25 +25,25 @@ startup behavior, and the stdout/stderr split — see
 
 ## Startup sequence
 
-`main()` (`src/main.rs:1037-1075`) runs, in order:
+`main()` (`src/main.rs:1078-1122`) runs, in order:
 
 1. `setup_panic_handler()` — installed before parsing so TUI terminal cleanup
-   is protected even on argument errors (`src/main.rs:1038`).
-2. `setup_signal_handler()` (`src/main.rs:1039`; Unix impl `src/main.rs:55-71`) —
+   is protected even on argument errors (`src/main.rs:1079`).
+2. `setup_signal_handler()` (`src/main.rs:56`; Unix impl `src/main.rs:56-71`) —
    registers SIGINT + SIGTERM via `signal_hook::flag` on Unix
    (`src/main.rs:63`, `src/main.rs:67`); on Windows the handler is an empty
    stub (`src/main.rs:73-76`) because Ctrl+C is handled by the crossterm event
    loop.
-3. `Cli::parse()` + `command_behavior()` (`src/main.rs:1041-1042`) — one match
+3. `Cli::parse()` + `command_behavior()` (`src/main.rs:965-1076`) — one match
    assigns both the `StartupRecoveryPolicy` and the `StartupServices` level,
    preventing drift between the two.
-4. Conditional logging (`src/main.rs:1043-1049`) — `Minimal` commands skip
+4. Conditional logging (`src/main.rs:1084-1090`) — `Minimal` commands skip
    `init_default_file_logging()` and `log_startup_info()`; `Logging` commands
    call both.
-5. Startup recovery (`src/main.rs:1051-1053`) — only when the policy is
+5. Startup recovery (`src/main.rs:1092-1094`) — only when the policy is
    `Allow` (see [Startup recovery](#startup-recovery)).
-6. `dispatch_command()` (`src/main.rs:1055`); the outcome maps to a process
-   exit code via `CliOutcome::exit_code()` (`src/main.rs:1056-1069`).
+6. `dispatch_command()` (`src/main.rs:496`); the outcome maps to a process
+   exit code via `CliOutcome::exit_code()` (`src/main.rs:1096-1117`).
 
 ### Signal handling (Unix)
 
@@ -82,28 +82,28 @@ it:
 
 | Call site | Runtime handle |
 |---|---|
-| `update` (`src/main.rs:478-484`) | `RUNTIME.block_on(…)` |
-| `sync` run (`src/main.rs:733`), `sync retry` (`src/main.rs:748`) | `&RUNTIME` |
-| `register` (`src/main.rs:765`) | `&RUNTIME` |
-| `premade list/get/sync/search/update` (`src/main.rs:776-789`) | `&RUNTIME` |
-| `run` — exact (`src/main.rs:541`), TUI (`src/main.rs:566`) | `args.sync.then_some(&RUNTIME)` |
-| `clip` — exact (`src/main.rs:587`), TUI (`src/main.rs:608`) | `args.sync.then_some(&RUNTIME)` |
-| `search` (`src/main.rs:623`) | `args.sync.then_some(&RUNTIME)` |
+| `update` (`src/main.rs:505-509`) | `RUNTIME.block_on(…)` |
+| `sync` run (`src/main.rs:759`), `sync retry` (`src/main.rs:774`) | `&RUNTIME` |
+| `register` (`src/main.rs:794`) | `&RUNTIME` |
+| `premade list/get/sync/search/update` (`src/main.rs:806-818`) | `&RUNTIME` |
+| `run` — exact (`src/main.rs:567`), TUI (`src/main.rs:592`) | `args.sync.then_some(&RUNTIME)` |
+| `clip` — exact (`src/main.rs:613`), TUI (`src/main.rs:634`) | `args.sync.then_some(&RUNTIME)` |
+| `search` (`src/main.rs:649`) | `args.sync.then_some(&RUNTIME)` |
 
 `run_snippet_selection()` takes `Option<&Runtime>`
-(`src/commands/mod.rs:399-448`) and errors when `do_sync` is true but the
-runtime is `None` (`src/commands/mod.rs:456-465`). Local-only commands never
+(`src/commands/mod.rs:486-492`) and errors when `do_sync` is true but the
+runtime is `None` (`src/commands/mod.rs:543-552`). Local-only commands never
 initialize the runtime. The detached worker builds its own
-`new_current_thread()` runtime (`src/auto_sync/worker.rs:435-438`) — it never
+`new_current_thread()` runtime (`src/auto_sync/worker.rs:438-441`) — it never
 touches the global `RUNTIME`.
 
 ## Command surface
 
-`Cli` (`src/main.rs:78-88`) has exactly one field — `command: Option<Commands>`
-(`src/main.rs:86-87`). There are no global flags. The `after_help` text
+`Cli` (`src/main.rs:85-88`) has exactly one field — `command: Option<Commands>`
+(`src/main.rs:87`). There are no global flags. The `after_help` text
 documents exit codes 0–10 (`src/main.rs:83`).
 
-`Commands` (`src/main.rs:90-210`) declares 29 variants, including two hidden
+`Commands` (`src/main.rs:91-220`) declares 32 variants, including two hidden
 ones.
 
 ### Top-level commands
@@ -123,103 +123,103 @@ ones.
 | `sync` | `y` | `sync_cmd` | Yes | Bidirectional sync group (`src/main.rs:136-139`) |
 | `cron` | `cr` | `cron_cmd` | No | Generate crontab entry for periodic sync (`src/main.rs:142`) |
 | `register` | `reg` | `register_cmd` | Yes | Register a new sync account (`src/main.rs:145`) |
-| `library` | `lib` | `library_cmd` | No | Library CRUD group (`src/main.rs:148-151`) |
-| `premade` | `p` | `premade_cmd` | Yes | Browse/download premade libraries (`src/main.rs:154-157`) |
-| `doctor` | — | `doctor_cmd` | No | Diagnose configuration and environment — **flat command**, not a group (`src/main.rs:159`) |
-| `import` | `i` | `import_cmd` | No | Import Pet snippet files (`src/main.rs:162-165`) |
-| `repair` | `rp` | `repair_cmd` | No | Conservative, backed-up, idempotent repair (`src/main.rs:168`) |
-| `validate` | `val` | `validate_cmd` | No | Validate snippet libraries and configuration (read-only) (`src/main.rs:171`) |
-| `data` | `d` | `DataCommands` | No | Mirror group over the canonical data arg types (`src/main.rs:174-177`) |
-| `completions` | `g` | inline (`clap_complete`) | No | Generate shell completions (`src/main.rs:180-184`) |
-| `shell` | — | `shell_cmd` | No | Generate interactive shell integration (`src/main.rs:186-189`) |
-| `backup` | — | `backup_cmd` | No | Secret-free backup snapshot (`src/main.rs:191`) |
-| `restore` | — | `restore_cmd` | No | Restore from a backup snapshot (`src/main.rs:193`) |
-| `status` | — | `status_cmd` | No | Show auto-sync status (read-only) (`src/main.rs:195`) |
-| `mcp` | — | `mcp` | No | Local MCP adapter — read-only, stdio-only (`src/main.rs:197-200`) |
-| `get` | — | `get_cmd` | No | Deterministic non-TUI retrieval (never executes, no clipboard) (`src/main.rs:202`) |
+| `library` | `lib` | `library_cmd` | No | Library CRUD group (`src/main.rs:153-156`) |
+| `premade` | `p` | `premade_cmd` | Yes | Browse/download premade libraries (`src/main.rs:159-162`) |
+| `doctor` | — | `doctor_cmd` | No | Diagnose configuration and environment — **flat command**, not a group (`src/main.rs:164`) |
+| `import` | `i` | `import_cmd` | No | Import Pet snippet files (`src/main.rs:167-170`) |
+| `repair` | `rp` | `repair_cmd` | No | Conservative, backed-up, idempotent repair (`src/main.rs:173`) |
+| `validate` | `val` | `validate_cmd` | No | Validate snippet libraries and configuration (read-only) (`src/main.rs:176`) |
+| `data` | `d` | `DataCommands` | No | Mirror group over the canonical data arg types (`src/main.rs:291-309`) |
+| `completions` | `g` | inline (`clap_complete`) | No | Generate shell completions (`src/main.rs:185-189`) |
+| `shell` | — | `shell_cmd` | No | Generate interactive shell integration (`src/main.rs:191-194`) |
+| `backup` | — | `backup_cmd` | No | Secret-free backup snapshot (`src/main.rs:196`) |
+| `restore` | — | `restore_cmd` | No | Restore from a backup snapshot (`src/main.rs:198`) |
+| `status` | — | `status_cmd` | No | Show auto-sync status (read-only) (`src/main.rs:200`) |
+| `mcp` | — | `mcp` | No | Local MCP adapter — read-only, stdio-only (`src/main.rs:202-205`) |
+| `get` | — | `get_cmd` | No | Deterministic non-TUI retrieval (never executes, no clipboard) (`src/main.rs:207`) |
 
 ### Hidden commands
 
 | Command | Declaration | Purpose |
 |---|---|---|
-| `auto-sync-worker` | `#[command(name = "auto-sync-worker", hide = true)]` (`src/main.rs:203-209`) | Detached debounce worker; invoked by the parent process after a mutation. Takes `--state-dir`. Exits 1 on `WorkerOutcome::Failed` (`src/main.rs:895-905`) |
-| `__self-replace` | `#[command(name = "__self-replace", hide = true)]` (`src/main.rs:102-109`) | Windows self-replacement helper; takes `--candidate` / `--destination` (`src/main.rs:485-491`) |
+| `auto-sync-worker` | `#[command(name = "auto-sync-worker", hide = true)]` (`src/main.rs:215-219`) | Detached debounce worker; invoked by the parent process after a mutation. Takes `--state-dir`. Exits 1 on `WorkerOutcome::Failed` (`src/main.rs:936-944`) |
+| `__self-replace` | `#[command(name = "__self-replace", hide = true)]` (`src/main.rs:104-109`) | Windows self-replacement helper; takes `--candidate` / `--destination` (`src/main.rs:105-108`) |
 
 ### Nested subcommand groups
 
-**`library`** — `LibraryCommands` (`src/main.rs:212-233`):
+**`library`** — `LibraryCommands` (`src/main.rs:223-243`):
 
 | Subcommand | Alias | Args |
 |---|---|---|
-| `list` | `l` | — (`src/main.rs:215-216`) |
-| `create` | `c` | `name` (`src/main.rs:218-219`) |
-| `delete` | `d` | `name`, `--force` (`src/main.rs:221-226`) |
-| `set-primary` | `p` | `name` (`src/main.rs:228-229`) |
-| `show` | `s` | `name` (optional) (`src/main.rs:231-232`) |
+| `list` | `l` | — (`src/main.rs:226`) |
+| `create` | `c` | `name` (`src/main.rs:229`) |
+| `delete` | `d` | `name`, `--force` (`src/main.rs:232-236`) |
+| `set-primary` | `p` | `name` (`src/main.rs:239`) |
+| `show` | `s` | `name` (optional) (`src/main.rs:242`) |
 
-**`premade`** — `PremadeCommands` (`src/main.rs:235-251`):
-
-| Subcommand | Alias | Args |
-|---|---|---|
-| `list` | `l` | — (`src/main.rs:238-239`) |
-| `get` | — | `name` (optional; the literal `all` selects every premade library) (`src/main.rs:241`, `src/main.rs:778-779`) |
-| `sync` | `s` | — (`src/main.rs:243-244`) |
-| `search` | `se` | `query` (`src/main.rs:246-247`) |
-| `update` | `u` | `name` (`src/main.rs:249-250`) |
-
-**`sync`** — `SyncCommands` (`src/main.rs:297-361`):
+**`premade`** — `PremadeCommands` (`src/main.rs:246-261`):
 
 | Subcommand | Alias | Args |
 |---|---|---|
-| `run` | `s` | `--library`, `--servers`, `--push-only` / `--pull-only` (mutually exclusive), `--dry-run` (`src/main.rs:301-314`) |
-| `config` | `c` | `--show`, `--auto-sync`, `--debounce`, `--max-delay`, `--failure`, `--timeout` (`src/main.rs:317-336`) |
-| `retry` | `r` | `--library` (`src/main.rs:339-342`) |
-| `clear-failure` | `f` | — (`src/main.rs:344-345`) |
-| `discard-pending` | `d` | `--force`, `--generation` (`src/main.rs:347-353`) |
-| `repair` | — | `--dry-run`, `--apply` (`src/main.rs:355-360`) |
+| `list` | `l` | — (`src/main.rs:249`) |
+| `get` | — | `name` (optional; the literal `all` selects every premade library) (`src/main.rs:251`, `src/main.rs:808-809`) |
+| `sync` | `s` | — (`src/main.rs:254`) |
+| `search` | `se` | `query` (`src/main.rs:257`) |
+| `update` | `u` | `name` (`src/main.rs:260`) |
+
+**`sync`** — `SyncCommands` (`src/main.rs:312-375`):
+
+| Subcommand | Alias | Args |
+|---|---|---|
+| `run` | `s` | `--library`, `--servers`, `--push-only` / `--pull-only` (mutually exclusive), `--dry-run` (`src/main.rs:315-328`) |
+| `config` | `c` | `--show`, `--auto-sync`, `--debounce`, `--max-delay`, `--failure`, `--timeout` (`src/main.rs:331-350`) |
+| `retry` | `r` | `--library` (`src/main.rs:353-356`) |
+| `clear-failure` | `f` | — (`src/main.rs:359`) |
+| `discard-pending` | `d` | `--force`, `--generation` (`src/main.rs:362-367`) |
+| `repair` | — | `--dry-run`, `--apply` (`src/main.rs:369-374`) |
 
 `sync` with **no** subcommand is equivalent to `sync run` with every flag off
-(`src/main.rs:714-724`).
+(`src/main.rs:741-742`).
 
-**`import`** — `ImportSubcommands` (`src/main.rs:363-393`):
-
-| Subcommand | Alias | Args |
-|---|---|---|
-| `pet` | `p` | `path`, `--library`, `--merge` / `--replace` (mutually exclusive), `--dry-run`, `--strict`, `--report`, `--report-file` (`src/main.rs:367-392`) |
-
-**`shell`** — `ShellCommands` (`src/main.rs:253-262`):
+**`import`** — `ImportSubcommands` (`src/main.rs:378-407`):
 
 | Subcommand | Alias | Args |
 |---|---|---|
-| `init` | `i` | `shell` (`src/main.rs:257-261`) |
+| `pet` | `p` | `path`, `--library`, `--merge` / `--replace` (mutually exclusive), `--dry-run`, `--strict`, `--report`, `--report-file` (`src/main.rs:381-406`) |
 
-**`mcp`** — `McpCommands` (`src/main.rs:264-278`):
+**`shell`** — `ShellCommands` (`src/main.rs:264-272`):
 
 | Subcommand | Alias | Args |
 |---|---|---|
-| `serve` | — | — (`src/main.rs:267`) |
-| `instructions` | — | `client` (`src/main.rs:269-272`) |
-| `install` | — | `client` (`src/main.rs:274-277`) |
+| `init` | `i` | `shell` (`src/main.rs:267-271`) |
 
-**`data`** — `DataCommands` (`src/main.rs:280-295`) — a mirror group over the
+**`mcp`** — `McpCommands` (`src/main.rs:275-288`):
+
+| Subcommand | Alias | Args |
+|---|---|---|
+| `serve` | — | — (`src/main.rs:277`) |
+| `instructions` | — | `client` (`src/main.rs:279-282`) |
+| `install` | — | `client` (`src/main.rs:284-287`) |
+
+**`data`** — `DataCommands` (`src/main.rs:291-309`) — a mirror group over the
 top-level commands. It reuses the *same* arg types as the top-level commands
 (it is a separate Clap subcommand group, **not** a Clap `alias` attribute):
 
 | Subcommand | Alias | Arg type |
 |---|---|---|
-| `validate` | `v` | `commands::validate_cmd::ValidateArgs` (`src/main.rs:284`) |
-| `backup` | `b` | `commands::backup_cmd::BackupArgs` (`src/main.rs:287`) |
-| `restore` | — | `commands::restore_cmd::RestoreArgs` (`src/main.rs:289`) |
-| `repair` | — | `commands::repair_cmd::RepairArgs` (`src/main.rs:291`) |
-| `status` | `s` | `commands::status_cmd::StatusArgs` (`src/main.rs:294`) |
+| `validate` | `v` | `commands::validate_cmd::ValidateArgs` (`src/main.rs:294`) |
+| `backup` | `b` | `commands::backup_cmd::BackupArgs` (`src/main.rs:297`) |
+| `restore` | — | `commands::restore_cmd::RestoreArgs` (`src/main.rs:299`) |
+| `repair` | — | `commands::repair_cmd::RepairArgs` (`src/main.rs:301`) |
+| `status` | `s` | `commands::status_cmd::StatusArgs` (`src/main.rs:304`) |
 
 Bare `snp` (no subcommand) defaults to the `run` TUI
-(`src/main.rs:472-474`).
+(`src/main.rs:498-499`).
 
 ## Dispatch
 
-`dispatch_command()` (`src/main.rs:470-908`) maps every `Commands` variant to
-its module 1:1 — except `data`, whose six subcommand arms each route to the
+`dispatch_command()` (`src/main.rs:496-949`) maps every `Commands` variant to
+its module 1:1 — except `data`, whose seven subcommand arms each route to the
 `handle_*` helper of the matching top-level command. Each module exposes
 `run()` (except `premade_cmd` / `library_cmd`, which use subcommand-dispatched
 `run_list` / `run_get` / …).
@@ -227,24 +227,24 @@ its module 1:1 — except `data`, whose six subcommand arms each route to the
 Routing facts worth auditing:
 
 - **Top-level and `data` spellings share one code path.** `handle_validate`
-  (`src/main.rs:432`), `handle_backup` (`src/main.rs:437`), `handle_restore`
-  (`src/main.rs:449`), `handle_repair` (`src/main.rs:458`), `handle_status`
-  (`src/main.rs:465`), `handle_delete` (`src/main.rs:477`), and
-  `handle_organize` are the only implementations; `Commands::Validate`
-  (`src/main.rs:845-847`), `Commands::Backup` (`src/main.rs:848-850`),
-  `Commands::Restore` (`src/main.rs:851-853`), `Commands::Repair`
-  (`src/main.rs:842-844`), `Commands::Status` (`src/main.rs:854-856`),
-  `Commands::Delete` (`src/main.rs:909-911`) and all
+  (`src/main.rs:446`), `handle_backup` (`src/main.rs:451`), `handle_restore`
+  (`src/main.rs:462`), `handle_repair` (`src/main.rs:471`), `handle_status`
+  (`src/main.rs:478`), `handle_delete` (`src/main.rs:487`), and
+  `handle_organize` (`src/main.rs:492`) are the only implementations; `Commands::Validate`
+  (`src/main.rs:874-876`), `Commands::Backup` (`src/main.rs:877-879`),
+  `Commands::Restore` (`src/main.rs:880-882`), `Commands::Repair`
+  (`src/main.rs:871-873`), `Commands::Status` (`src/main.rs:883-885`),
+  `Commands::Delete` (`src/main.rs:930-932`) and all
   seven `DataCommands` arms call them (including `organize`).
 - **Commands that own their outcome return it directly** instead of falling
-  through to the `Ok(CliOutcome::Success)` tail at `src/main.rs:907`:
-  `select` (`src/main.rs:632-639`), `doctor` (`src/main.rs:794-806`),
-  `sync discard-pending` (`src/main.rs:753-756`), `get`
-  (`src/main.rs:879-894`), `delete` (`src/main.rs:909-911`).
+  through to the `Ok(CliOutcome::Success)` tail at `src/main.rs:948`:
+  `select` (`src/main.rs:652-665`), `doctor` (`src/main.rs:823-835`),
+  `sync discard-pending` (`src/main.rs:779-782`), `get`
+  (`src/main.rs:914-929`), `delete` (`src/main.rs:930-932`).
 - **Ambiguous exact matches** are reported to stderr by `report_ambiguous()`
-  (`src/main.rs:416-426`) and return `CliOutcome::Ambiguous` (exit 5).
+  (`src/main.rs:430-440`) and return `CliOutcome::Ambiguous` (exit 5).
 - **`auto-sync-worker`** is dispatched to `snip_it::auto_sync::worker::run`
-  (`src/main.rs:895-905`) and exits 1 on failure.
+  (`src/main.rs:936-946`) and exits 1 on failure.
 
 ### Canonical `*Args` structs
 
@@ -260,8 +260,8 @@ outcome mapping. Shared shell spellings live in `shell_cmd::ShellIntegration`.
 
 `run`, `clip`, and `edit` accept `--id` / `--description-exact` /
 `--command-exact`, which bypass the TUI via
-`selector::resolve_exact_target()` (`src/selector.rs:626-634`;
-call sites `src/main.rs:530`, `src/main.rs:576`, `src/main.rs:678`):
+`selector::resolve_exact_target()` (`src/selector.rs:655-663`;
+call sites `src/main.rs:567`, `src/main.rs:576-578`, `src/main.rs:678-701`):
 
 - `--id <ID>` — exact snippet ID (case-sensitive)
 - `--description-exact <text>` — exact description (case-insensitive)
@@ -275,8 +275,8 @@ exact selector or `--filter` (`src/main.rs:700-704`). See
 
 ## Startup-behavior classification
 
-`command_behavior()` (`src/main.rs:924-1035`) maps every `Commands` variant to
-a `CommandBehavior { recovery, services }` (`src/main.rs:919-922`). The struct
+`command_behavior()` (`src/main.rs:965-1076`) maps every `Commands` variant to
+a `CommandBehavior { recovery, services }` (`src/main.rs:960-963`). The struct
 and the match are one unit: **one** match assigns both the startup-recovery
 policy and the logging/audit service level, so the two can never drift.
 
@@ -293,7 +293,7 @@ pub enum StartupRecoveryPolicy {
 }
 ```
 
-`StartupServices` (`src/main.rs:910-914`) has two levels: `Minimal` skips file
+`StartupServices` (`src/main.rs:952-955`) has two levels: `Minimal` skips file
 logging, startup/shutdown log lines, and audit entirely; `Logging`
 initializes file logging plus `log_startup_info()` / `log_shutdown_info()`.
 
@@ -301,15 +301,15 @@ initializes file logging plus `log_startup_info()` / `log_shutdown_info()`.
 
 | Policy | Services | Commands | Source |
 |---|---|---|---|
-| `SuppressReadOnly` | `Minimal` | `version`, `list`, `select`, `status`, `mcp`, `get`, `validate`, `backup`, `library list`, `library show` | `src/main.rs:927-942` |
-| `SuppressReadOnly` | `Minimal` | `restore --dry-run`, `repair --dry-run`, `import pet --dry-run` | `src/main.rs:944-962` |
-| `SuppressReadOnly` | `Minimal` | `data validate`, `data status`, `data backup`, `data restore --dry-run`, `data repair --dry-run` | `src/main.rs:966-981` |
-| `Allow` | `Logging` | `data repair`, `data restore` (non-dry-run) | `src/main.rs:982-984` |
+| `SuppressReadOnly` | `Minimal` | `version`, `list`, `select`, `status`, `mcp`, `get`, `validate`, `backup`, `library list`, `library show` | `src/main.rs:967-982` |
+| `SuppressReadOnly` | `Minimal` | `restore --dry-run`, `repair --dry-run`, `import pet --dry-run` | `src/main.rs:984-1001` |
+| `SuppressReadOnly` | `Minimal` | `data validate`, `data status`, `data backup`, `data restore --dry-run`, `data repair --dry-run` | `src/main.rs:1003-1024` |
+| `Allow` | `Logging` | `data repair`, `data restore` (non-dry-run) | `src/main.rs:1020-1024` |
 | `Allow` | `Logging` | `new`, `run`, `clip`, `search`, `edit`, `import`, `repair`, `restore`, `delete`, `organize`, `premade`, `library create`, `library delete`, `library set-primary` | `src/main.rs` |
-| `SuppressExplicitSync` | `Logging` | `sync`, `cron`, `register` | `src/main.rs:1007-1010` |
-| `SuppressInternal` | `Logging` | `auto-sync-worker` | `src/main.rs:1013-1016` |
-| `SuppressConfiguration` | `Logging` | `update`, `__self-replace`, `doctor`, `completions`, `shell`, `keybindings` | `src/main.rs:1019-1029` |
-| `Allow` | `Logging` | bare `snp` (default TUI) | `src/main.rs:1032` |
+| `SuppressExplicitSync` | `Logging` | `sync`, `cron`, `register` | `src/main.rs:1046-1054` |
+| `SuppressInternal` | `Logging` | `auto-sync-worker` | `src/main.rs:1056-1059` |
+| `SuppressConfiguration` | `Logging` | `update`, `__self-replace`, `doctor`, `completions`, `shell`, `keybindings` | `src/main.rs:1061-1071` |
+| `Allow` | `Logging` | bare `snp` (default TUI) | `src/main.rs:1073` |
 
 The match is exhaustive — adding a command requires choosing a policy and a
 `StartupServices` level, enforced by the compiler with no catch-all arm.
@@ -317,20 +317,20 @@ The match is exhaustive — adding a command requires choosing a policy and a
 Notes for auditors:
 
 - **`search` is classified as a mutation command**, not read-only: it is in the
-  `Allow` / `Logging` arm (`src/main.rs:992`). A regression test pins this
-  (`search_retains_mutation_capabilities`, `src/main.rs:1139-1150`).
+  `Allow` / `Logging` arm (`src/main.rs:1030`). A regression test pins this
+  (`search_retains_mutation_capabilities`, `src/main.rs:1187-1197`).
 - **Dry-run modes of mutating commands are classified read-only** so previews
   never trigger network work or create log/config state
-  (`src/main.rs:944-962`).
+  (`src/main.rs:984-1001`).
 - **`library` is split by subcommand**: `list`/`show` are read-only
-  (`src/main.rs:936-938`); `create`/`delete`/`set-primary` are mutations
-  (`src/main.rs:998-1003`).
-- **`data` is split by subcommand** the same way (`src/main.rs:965-985`).
+  (`src/main.rs:967-982`); `create`/`delete`/`set-primary` are mutations
+  (`src/main.rs:1026-1044`).
+- **`data` is split by subcommand** the same way (`src/main.rs:1003-1024`).
 
 ### Startup recovery
 
 `main()` gates recovery on the policy
-(`src/main.rs:1051-1053`):
+(`src/main.rs:1092-1094`):
 
 ```rust
 if snip_it::auto_sync::should_attempt_auto_sync_recovery_for_policy(Some(behavior.recovery)) {
@@ -353,22 +353,22 @@ pending marker and schedules the detached worker; a scheduling failure is a
 
 | Surface | `--library all` | Why |
 |---|---|---|
-| `snp get`, exact-mode `run`/`clip`/`edit`, MCP | Supported | Selector path (`src/selector.rs:65-71`, `src/selector.rs:645-668`) |
-| `snp list` | Supported | Read-only path via `commands::load_readonly_snippets` (`src/commands/mod.rs:169-189`; `src/commands/list_cmd.rs:65-77`) |
+| `snp get`, exact-mode `run`/`clip`/`edit`, MCP | Supported | Selector path (`src/selector.rs:65-71`, `src/selector.rs:641-664`) |
+| `snp list` | Supported | Read-only path via `commands::load_readonly_snippets` (`src/commands/mod.rs:171-191`; `src/commands/list_cmd.rs:73-85`) |
 | `snp search` | **Rejected** with an explicit error | The interactive selector edits and deletes inside a single library file (`src/commands/search_cmd.rs:32-44`) |
-| `snp new`, `snp edit`, `snp sync`, `snp select` | Not supported | Single-library path (`commands::get_library_path`, `src/commands/mod.rs:91`) |
+| `snp new`, `snp edit`, `snp sync`, `snp select` | Not supported | Single-library path (`commands::get_library_path`, `src/commands/mod.rs:93`) |
 
 The read-only resolver that backs the supported surfaces is
 `LibraryManager::resolve_readonly_sources()`
-(`src/library/manager.rs:261-302`). `Some("all")` returns every library in the
-registry (`src/library/manager.rs:291`); in legacy single-file mode it returns
-the one implicit `snippets` library (`src/library/manager.rs:269`). It never
+(`src/library/manager.rs:260-301`). `Some("all")` returns every library in the
+registry (`src/library/manager.rs:290`); in legacy single-file mode it returns
+the one implicit `snippets` library (`src/library/manager.rs:268`). It never
 calls `ensure_library_mode()`, never creates files or directories, and never
-rewrites metadata (`src/library/manager.rs:250-260`).
+rewrites metadata (`src/library/manager.rs:249-259`).
 
 > "Read-only" scopes the *library* state. Constructing the manager first can
 > still migrate the legacy macOS config directory
-> (`src/library/manager.rs:43-94` → `src/utils/config.rs:166-179`). See
+> (`src/library/manager.rs:43-93` → `src/utils/config.rs:165-178`). See
 > [public_api.md](public_api.md) for the caveat.
 
 `snp search --library all` used to fail with the misleading
@@ -377,13 +377,13 @@ error naming the supported alternatives (`snp list --library all`,
 `snp get --library all`) — `src/commands/search_cmd.rs:32-44`.
 
 **`all` is a reserved library name.** `validate_library_name()` rejects it
-(`src/library/model.rs:213-223`), so `snp library create all` fails and
+(`src/library/model.rs:245`), so `snp library create all` fails and
 `--library all` can never mean "the library literally named all". See
 [library.md](library.md).
 
 ## Exit codes
 
-`CliOutcome` → code mapping lives in `src/outcome.rs:74-93` (stable; see
+`CliOutcome` → code mapping lives in `src/outcome.rs:18-42` (stable; see
 `docs/EXIT_CODES.md` and [outcome.md](outcome.md)):
 
 | Code | Meaning |
@@ -400,16 +400,16 @@ error naming the supported alternatives (`snp list --library all`,
 | 9 | Conflict/refused |
 | 10 | Unsafe repairs pending operator decision |
 
-`main()` maps the result (`src/main.rs:1055-1070`):
+`main()` maps the result (`src/main.rs:1078-1122`):
 
-- `Ok(CliOutcome::Success)` → fall through, exit 0 (`src/main.rs:1056`).
-- `Ok(other)` → `std::process::exit(outcome.exit_code())` (`src/main.rs:1061`).
+- `Ok(CliOutcome::Success)` → fall through, exit 0 (`src/main.rs:1097`).
+- `Ok(other)` → `std::process::exit(outcome.exit_code())` (`src/main.rs:1102`).
 - `Err(SnipError)` → `eprintln!("error: {e}")` then exit 1
-  (`src/main.rs:1063-1069`).
+  (`src/main.rs:1104-1115`).
 
 ### The exit-10 path is *not* a `CliOutcome`
 
-`exit_on_repair_status()` (`src/main.rs:401-414`) maps
+`exit_on_repair_status()` (`src/main.rs:415-428`) maps
 `commands::repair_cmd::RepairExitStatus` to a process exit code directly:
 
 ```rust
@@ -437,8 +437,8 @@ fn exit_on_repair_status(status: commands::repair_cmd::RepairExitStatus) {
 
 `FindingsSafe` is the report-only case: issues were found, all of them are
 safe to repair, but none were applied because neither `--apply` nor
-`--dry-run` was passed (`src/commands/repair_cmd.rs:156-158`,
-`:243-252`). It therefore does not claim code 10. `UnsafeOnly` deliberately
+`--dry-run` was passed (`src/commands/repair_cmd.rs:313-317`,
+`src/commands/repair_cmd.rs:252-257`). It therefore does not claim code 10. `UnsafeOnly` deliberately
 does **not** reuse 2 (`USAGE_ERROR`): a valid invocation that found unsafe
 repairs awaiting an operator decision is not a usage error, and scripts must
 be able to tell the two apart
@@ -449,7 +449,7 @@ the handler, there is deliberately **no** `CliOutcome` variant for it — see
 `ExecutionFailed { child_code }` propagates the child process exit code when
 available, falling back to 8 (`src/outcome.rs:85-89`); the `run` paths call
 `std::process::exit(child_code.unwrap_or(8))` directly
-(`src/main.rs:545`, `src/main.rs:569`). `snp clip` does not — it exits 1 on
+(`src/main.rs:571`, `src/main.rs:595`). `snp clip` does not — it exits 1 on
 error.
 
 ## Key Files
@@ -457,9 +457,10 @@ error.
 - `src/main.rs` — CLI schema, signals, `RUNTIME`, dispatch, classification, exit mapping
 - `src/commands/mod.rs` — shared helpers, TOML load/save, selection loop, `load_readonly_snippets`
 - `src/auto_sync/notification.rs:190` — `StartupRecoveryPolicy` (5 variants) and the recovery gate
-- `src/outcome.rs:18,48` — `CliOutcome`, `exit_code` constants 0–10
-- `src/selector.rs:48,65` — `LibraryScope` and the single `"all"` definition
-- `src/library/model.rs:213` — `validate_library_name`, including the reserved `all`
+- `src/outcome.rs:18` — `CliOutcome`; the `exit_code` constants 0–10 are at
+  `src/outcome.rs:48-72`
+- `src/selector.rs:48` — `LibraryScope` and the single `"all"` definition
+- `src/library/model.rs:245` — `validate_library_name`, including the reserved `all`
 - `src/commands/list_cmd.rs:65` — `snp list` read-only resolution (supports `--library all`)
 - `src/commands/search_cmd.rs:32` — `snp search` rejection of `--library all`
 - `src/update.rs` — `snp update` transport (in-process eggfetch-core)
@@ -468,17 +469,17 @@ error.
 
 - **`command_behavior()` is exhaustive.** Adding a `Commands` variant without
   choosing a policy and a service level is a compile error, not a silent
-  default (`src/main.rs:924-1035`).
+  default (`src/main.rs:966-1074`).
 - **Read-only commands never create state.** `Minimal` services skip the log
   directory, `snp.log`, `audit.log`, and the config directory entirely
-  (`src/main.rs:1043-1049`).
+  (`src/main.rs:967-982`).
 - **Only `Allow` triggers startup recovery** — read-only, explicit-sync,
   internal, and configuration policies all suppress it
   (`src/auto_sync/notification.rs:213-223`).
 - **`sync` with no subcommand ≡ `sync run`** with no flags
-  (`src/main.rs:714-724`).
+  (`src/main.rs:712-716`).
 - **`snp data X` and `snp X` are the same code path** — one arg type, one
-  handler, one exit-code mapping (`src/main.rs:432-468`, `src/main.rs:862-878`).
+  handler, one exit-code mapping (`src/main.rs:442-494`, `src/main.rs:891-913`).
 - **`all` has one definition** (`LibraryScope::from_filter_arg`) and one
   reserved-name guard (`validate_library_name`); no surface may fork the rule.
 
@@ -488,15 +489,15 @@ error.
   MSVC.** `.cargo/config.toml` sets `/STACK:8388608` for that reason — do not
   remove it.
 - **`search` is not read-only.** It is classified `Allow` / `Logging`
-  (`src/main.rs:992`), which is intentional and pinned by
-  `search_retains_mutation_capabilities` (`src/main.rs:1139-1150`).
-- **`doctor` is a flat command, not a nested group** (`src/main.rs:159`), even
+  (`src/main.rs:1030`), which is intentional and pinned by
+  `search_retains_mutation_capabilities` (`src/main.rs:1187-1197`).
+- **`doctor` is a flat command, not a nested group** (`src/main.rs:164`), even
   though it takes a `DoctorArgs` struct with several modes.
 - **`data repair` and `data restore` are mutations**, unlike their
-  read-only siblings (`src/main.rs:982-984`).
+  read-only siblings (`src/main.rs:1020-1024`).
 - **Exit code 10 never comes back through `CliOutcome`.** `exit_on_repair_status`
   calls `std::process::exit` directly, so `handle_repair` never returns
-  (`src/main.rs:458-462`).
+  (`src/main.rs:467-475`).
 - **A failed `run` records no usage metadata** — usage is written only on
   `ProcessResult::is_done()` (`src/commands/run_cmd.rs:175-184`).
 - **`--library all` is rejected by `snp search`**, not silently ignored; the

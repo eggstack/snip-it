@@ -25,8 +25,8 @@ mutate (see *The delete shortcut* below).
 | `--favorites-first` | bool | `false` | Favorites rank first |
 
 No exact-selector flags (unlike `run`/`clip`/`get`/`edit`); no
-output-format flags — the detail block is fixed. `src/main.rs:612-625`
-passes `config: None` (`src/main.rs:621`); the `--config` derivation below
+output-format flags — the detail block is fixed. `src/main.rs:638-651`
+passes `config: None` (`src/main.rs:647`); the `--config` derivation below
 lives inside `run`.
 
 ## Flow / steps
@@ -72,7 +72,7 @@ true.
 
 For every other value, `search` passes the name straight into
 `run_snippet_selection`, which resolves it through the **mutating**
-`get_library_path` (`src/commands/mod.rs:467`, `src/commands/mod.rs:91`).
+`get_library_path` (`src/commands/mod.rs:93`, `src/commands/mod.rs:98`).
 
 ## Mutation vs read-only
 
@@ -88,20 +88,20 @@ of search itself.
 None of its own. `do_sync` flows into `run_snippet_selection`, which
 performs the trailing `run_explicit_sync` after a selection (and
 `notify_mutation(SnippetDelete, User)` after a delete when `do_sync`
-is false, `src/commands/mod.rs:547-551`). Search never notifies by
+is false, `src/commands/mod.rs:977-982`). Search never notifies by
 itself.
 
-`src/main.rs:992` classifies `Commands::Search(_)` as a mutation command
+`src/main.rs:1030` classifies `Commands::Search(_)` as a mutation command
 (`StartupRecoveryPolicy::Allow` + `StartupServices::Logging`), because the
 delete shortcut can mutate.
 
 ## Tokio runtime
 
 `search` is one of the commands that may initialize the global runtime —
-but only for `--sync`. `src/main.rs:623` passes
+but only for `--sync`. `src/main.rs:649` passes
 `args.sync.then_some(&RUNTIME)`, so the runtime is `Some` only when
 `--sync` is set and `None` otherwise. `run_snippet_selection`
-(`src/commands/mod.rs:456-465`) errors with
+(`src/commands/mod.rs:543-549`) errors with
 `runtime_error("sync requested but no runtime")` if `do_sync` is true and
 the runtime is `None`.
 
@@ -163,11 +163,11 @@ alternatives.
 - `src/selector.rs` — `LibraryScope::from_filter_arg`, the owner of the
   `all` keyword.
 - `src/ui/mod.rs` — `select_snippet` and the tty guard.
-- `src/main.rs` — dispatch (`src/main.rs:612-625`).
+- `src/main.rs` — dispatch (`src/main.rs:638-651`).
 
 ## File / line references
 
 - `SearchArgs`: `src/commands/search_cmd.rs:7`; `run`: `:24`
-- `all` guard: `:37-44`; `--config` derivation: `:50-57`
-- Shared loop: `src/commands/mod.rs:399`
-- Dispatch: `src/main.rs:612-625`
+- `all` guard: `src/commands/search_cmd.rs:37-44`; `--config` derivation: `src/commands/search_cmd.rs:50-57`
+- Shared loop: `src/commands/mod.rs:486`
+- Dispatch: `src/main.rs:638-651`

@@ -78,12 +78,12 @@ On Unix the temp file is always created `0o600`, so a replaced file keeps
 
 Exact fsync semantics (`src/utils/atomic.rs`):
 
-- **File fsync** — `file.sync_all()` runs only for `DurableUserData` and `SensitiveConfig` (`atomic.rs:402-408`). `RecoverableMetadata` gets `file.flush()` only, which pushes to the kernel buffer but not to the device.
-- **Directory fsync** — `sync_parent_dir()` hard-fails the write for `DurableUserData`/`SensitiveConfig` when the parent-dir fsync errors (`atomic.rs:228-255`). `RecoverableMetadata` downgrades a directory-fsync failure to a warning (`atomic.rs:257-264`).
-- **Temp-file mode** — `0o600` for *every* class on Unix (`atomic.rs:383-387`); `write_private_atomic` likewise creates its temp at `0o600` (`atomic.rs:292`).
-- **Windows** — `std` offers no creation-time permission knob, so the temp file inherits the parent directory's ACL. Windows installs rely on the user-private `%APPDATA%` directory ACLs instead of a file-level DACL (`atomic.rs:273-277`).
+- **File fsync** — `file.sync_all()` runs only for `DurableUserData` and `SensitiveConfig` (`atomic.rs:420-431`). `RecoverableMetadata` gets `file.flush()` only, which pushes to the kernel buffer but not to the device.
+- **Directory fsync** — `sync_parent_dir()` hard-fails the write for `DurableUserData`/`SensitiveConfig` when the parent-dir fsync errors (`atomic.rs:221-256`). `RecoverableMetadata` downgrades a directory-fsync failure to a warning (`atomic.rs:257-264`).
+- **Temp-file mode** — `0o600` for *every* class on Unix (`atomic.rs:305-357`); `write_private_atomic` likewise creates its temp at `0o600` (`atomic.rs:305`).
+- **Windows** — `std` offers no creation-time permission knob, so the temp file inherits the parent directory's ACL. Windows installs rely on the user-private `%APPDATA%` directory ACLs instead of a file-level DACL (`atomic.rs:300-304`).
 
-`SNP_ALLOW_DIR_FSYNC_FAILURE=1` downgrades a directory-fsync error to a warning, but only in `test-support` builds (`atomic.rs:217-226`). Production builds always fail closed on a durability error — the seam is inert outside tests.
+`SNP_ALLOW_DIR_FSYNC_FAILURE=1` downgrades a directory-fsync error to a warning, but only in `test-support` builds (`atomic.rs:207-216`). Production builds always fail closed on a durability error — the seam is inert outside tests.
 
 ### Options
 
@@ -95,7 +95,7 @@ pub struct AtomicWriteOptions {
 }
 ```
 
-`AtomicWriteOptions::for_durability(d)` creates defaults: `reject_symlink = true` only for `SensitiveConfig` (`atomic.rs:61-68`).
+`AtomicWriteOptions::for_durability(d)` creates defaults: `reject_symlink = true` only for `SensitiveConfig` (`atomic.rs:54-62`).
 
 ### Algorithm
 
@@ -112,9 +112,9 @@ pub struct AtomicWriteOptions {
 9. Sync parent directory — for `DurableUserData`/`SensitiveConfig` a failure fails the write; for `RecoverableMetadata` it is logged and ignored
 10. On any failure, `TempFileGuard` cleans up the temp file
 
-Target validation (`validate_target`, `atomic.rs:112-167`) rejects directories, FIFOs, sockets, and device nodes. A symlink is **replaced, never followed** — the final `rename` swaps the directory entry itself, so an allowed symlink is a valid target (`atomic.rs:126-131`).
+Target validation (`validate_target`, `atomic.rs:102-157`) rejects directories, FIFOs, sockets, and device nodes. A symlink is **replaced, never followed** — the final `rename` swaps the directory entry itself, so an allowed symlink is a valid target (`atomic.rs:119-122`).
 
-`write_private_atomic` syncs the parent directory with `SensitiveConfig` semantics (`atomic.rs:326-327`), so its directory-fsync failures are hard errors. That sync is Unix-only — on non-Unix platforms the `sync_parent_dir` call is compiled out, so the rename entry is never flushed on Windows.
+`write_private_atomic` syncs the parent directory with `SensitiveConfig` semantics (`atomic.rs:354`), so its directory-fsync failures are hard errors. That sync is Unix-only — on non-Unix platforms the `sync_parent_dir` call is compiled out, so the rename entry is never flushed on Windows.
 
 ### Report
 
@@ -212,36 +212,36 @@ snip-it uses **three** distinct lock mechanisms. Confusing them is the source of
 
 **`LocalDataLock` → `TransactionLock` → destination writes.** Never invert.
 
-This ordering is stated in the source itself: `src/commands/restore_cmd.rs:1133` reads
+This ordering is stated in the source itself: `src/commands/restore_cmd.rs:1158-1159` reads
 `// Lock hierarchy: LocalDataLock -> TransactionLock -> destination writes.`
 
-The mutation gate runs *before* either lock is taken. The gate itself may acquire the transaction lock internally (via `recover_transaction_by_id` → `acquire_transaction_lock`, `src/transaction.rs:782`), but it releases it before returning — so the gate never holds the transaction lock while another lock is being acquired, and there is no inversion.
+The mutation gate runs *before* either lock is taken. The gate itself may acquire the transaction lock internally (via `recover_transaction_by_id` → `acquire_transaction_lock`, `src/transaction.rs:949`), but it releases it before returning — so the gate never holds the transaction lock while another lock is being acquired, and there is no inversion.
 
 ### Call-Site Map
 
 | Call site | Gate | `LocalDataLock` | `TransactionLock` |
 |-----------|------|-----------------|-------------------|
-| `library::persistence::save_library` | Yes (`persistence.rs:266-269`) | Yes (`persistence.rs:274`) | — |
-| `commands::save_snippets` | Yes (`commands/mod.rs:212-215`) | Yes (`commands/mod.rs:218`) | — |
-| `LibraryManager` mutators | Yes (`manager.rs:666-672`) | Yes (`manager.rs:657-660`) | — |
-| `commands::edit_cmd` | Yes (`edit_cmd.rs:73`) | Yes (`edit_cmd.rs:101`) | — |
-| `commands::restore_cmd` | Yes (`restore_cmd.rs:1142-1145`) | Yes (`restore_cmd.rs:1146`) | Yes (`restore_cmd.rs:1147`) |
-| `commands::backup_cmd` | — | Yes (`backup_cmd.rs:78`) | — |
+| `library::persistence::save_library` | Yes (`persistence.rs:265-268`) | Yes (`persistence.rs:273`) | — |
+| `commands::save_snippets` | Yes (`commands/mod.rs:305-308`) | Yes (`commands/mod.rs:311`) | — |
+| `LibraryManager` mutators | Yes (`manager.rs:782-788`) | Yes (`manager.rs:773-776`) | — |
+| `commands::edit_cmd` | Yes (`edit_cmd.rs:61`) | Yes (`edit_cmd.rs:103`) | — |
+| `commands::restore_cmd` | Yes (`restore_cmd.rs:1168-1171`) | Yes (`restore_cmd.rs:1172`) | Yes (`restore_cmd.rs:1173`) |
+| `commands::backup_cmd` | — | Yes (`backup_cmd.rs:77`) | — |
 | `usage` | — | Yes (`usage.rs:74`) | — |
-| `config::sync_settings` | — | Yes (`config/sync_settings.rs:473`) | — |
-| `transaction::recover_transaction_by_id` | — | — | Yes, first (`transaction.rs:782`) |
+| `config::sync_settings` | — | Yes (`config/sync_settings.rs:546`) | — |
+| `transaction::recover_transaction_by_id` | — | — | Yes, first (`transaction.rs:646`) |
 
-Every `LibraryManager` mutator follows the same shape — `gate_mutation()` then `acquire_local_data_lock()` — at `manager.rs:184-185, 364/378, 430-431, 500-501, 524-525, 537-538, 556-557, 571-572, 585-586, 612-613, 653-654`. `gate_mutation()` runs *before* any in-memory mutation so a refused call leaves the manager clean for a retry after `snp repair` (`manager.rs:662-672`). Two mutators deviate: `create_library` takes the lock at `:378`, after `ensure_library_mode()` at `:376` (gate at `:364`), and `save_premade_library` takes the local-data lock only, with no gate (`manager.rs:747-749`).
+Every `LibraryManager` mutator follows the same shape — `gate_mutation()` then `acquire_local_data_lock()` — at `manager.rs:187-188, 497-498, 567-568, 591-592, 605-606, 631-632, 653-654, 670-671, 723-724, 799-800, 863-864`. `gate_mutation()` runs *before* any in-memory mutation so a refused call leaves the manager clean for a retry after `snp repair` (`manager.rs:782-788`). One mutator deviates: `create_library` gates at `:431` but takes the lock at `:445`, after `ensure_library_mode()` at `:443`; `save_premade_library` follows the standard shape (`manager.rs:862-864`).
 
 Two commands acquire no lock of their own and inherit the table's rows **transitively**, so look them up here before concluding they are unlocked:
-- `snp repair` takes the transaction lock only inside `recover_transaction_by_id` (`transaction.rs:782`) and the local-data lock only inside `UsageIndex::save()` (`usage.rs:74`).
-- `snp import` reaches both through `save_library` (`persistence.rs:258-279`) and, for a new library, `add_existing_library` (`manager.rs:602-603`).
+- `snp repair` takes the transaction lock only inside `recover_transaction_by_id` (`transaction.rs:646`) and the local-data lock only inside `UsageIndex::save()` (`usage.rs:71`).
+- `snp import` reaches both through `save_library` (`persistence.rs:257-278`) and, for a new library, `add_existing_library` (`manager.rs:669-695`).
 
-`snp edit` is the one deliberate exception to "gate, then lock": the gate runs at `edit_cmd.rs:73`, the editor session runs unlocked, and the local-data lock is taken only for the short post-editor observe-and-notify window (`edit_cmd.rs:97-101`). The interactive session cannot hold the lock; only the read-compare-notify critical section needs to be serialized against other writers.
+`snp edit` is the one deliberate exception to "gate, then lock": the gate runs at `edit_cmd.rs:61`, the editor session runs unlocked, and the local-data lock is taken only for the short post-editor observe-and-notify window (`edit_cmd.rs:99-103`). The interactive session cannot hold the lock; only the read-compare-notify critical section needs to be serialized against other writers.
 
 ### Why the Local-Data Lock Exists
 
-`LocalDataLock` is the *snapshot-consistency* lock, not the *mutation* lock. Backup captures a set of files while they may be being rewritten; holding the local-data lock for the duration of the snapshot guarantees backup sees either the complete before-state or the complete after-state, never a mixed one (`backup_cmd.rs:74-78`, `persistence.rs:271-274`).
+`LocalDataLock` is the *snapshot-consistency* lock, not the *mutation* lock. Backup captures a set of files while they may be being rewritten; holding the local-data lock for the duration of the snapshot guarantees backup sees either the complete before-state or the complete after-state, never a mixed one (`backup_cmd.rs:74-78`, `persistence.rs:339-342`).
 
 Because it is the snapshot lock, taking it around the *write* alone does not
 serialise a read-modify-write cycle: two writers that read the same base and
@@ -274,7 +274,7 @@ The transaction subsystem uses two distinct directories:
 
 This separation ensures the pending marker is never written to the `.transaction` subdirectory, which would cause it to be missed by the canonical pending path. The `gate_mutation_on_interrupted_transactions(sync_state_dir, transaction_dir)` function requires both directories: it inspects the canonical pending marker (in `sync_state_dir`) while cleaning up transaction artifacts (in `transaction_dir`).
 
-The canonical helper for the second directory is `local_data::transaction_dir()` (`src/local_data.rs:398-400`), which returns `<config_dir>/.transaction`. Prefer it over re-deriving the `.transaction` suffix by hand.
+The canonical helper for the second directory is `local_data::transaction_dir()` (`src/local_data.rs:201-203`), which returns `<config_dir>/.transaction`. Prefer it over re-deriving the `.transaction` suffix by hand.
 
 ### State Machine
 
@@ -287,7 +287,7 @@ Prepared → Failed(error_message) (persisted terminal; recovery refuses without
 
 New transactions never persist terminal `Committed` or `RolledBack` states. The journal is removed during cleanup, making the absence of a journal the true terminal indicator. Legacy `Committed`, `RolledBack`, and `BackupsDurable` journals (from older versions) are handled during recovery. `CommittedLocal` is live on the restore path (see below) and also handled for legacy journals via `FinalizeCommittedLocal`.
 
-The persisted enum is `TransactionState` (`transaction.rs:306-354`); `is_interruptible()` (`transaction.rs:363-373`) lists the interruptible states: `Prepared`, `BackupsDurable`, `Committing`, `CommittedLocal`, `RollingBack`, `CleaningUp`.
+The persisted enum is `TransactionState` (`transaction.rs:187-234`); `is_interruptible()` (`transaction.rs:245-255`) lists the interruptible states: `Prepared`, `BackupsDurable`, `Committing`, `CommittedLocal`, `RollingBack`, `CleaningUp`.
 
 ### Components
 
@@ -324,7 +324,7 @@ pub struct StagedFile {
 
 `staged_path` is the live destination. `backup_path` holds the original bytes used for rollback, `durable_staged_path` a private durable copy of the intended bytes, and `original_metadata` the pre-transaction permission/metadata snapshot.
 
-`StagedAction` (`transaction.rs:165-175`) is `Replace | Create | Delete | NoOp`.
+`StagedAction` (`transaction.rs:46-55`) is `Replace | Create | Delete | NoOp`.
 
 #### TransactionLock
 
@@ -332,23 +332,23 @@ File-create guard ensuring exclusive access. `acquire_transaction_lock(state_dir
 
 **Bounded retry ladder.** A record that is *empty, unparseable, or only partially written* goes through a bounded retry ladder before quarantine, because "a live writer called `create_new` but has not finished writing" is an observable state, and a partially written record is indistinguishable from a malformed one; quarantining immediately would rename away a live owner's lock and admit a second writer into the critical section.
 
-The ladder has three arms (`transaction.rs:1151-1201`):
+The ladder has three arms (`src/record_lock.rs:528-582`):
 
 | Arm | Condition | Bound | Action |
 |-----|-----------|-------|--------|
-| Readable | `toml::from_str` succeeds | — | Resets **both** counters (`transaction.rs:1152-1160`) |
-| Empty | parse fails **and** `content.trim().is_empty()` | quarantine when `empty_retries > 200`, or `> 50` and the file is older than 100 ms | `quarantine_owned_lock` (`src/record_lock.rs:692`) |
-| Malformed / partially written | parse fails and content is non-empty | quarantine when `malformed_retries > 200` | `quarantine_owned_lock` (`src/record_lock.rs:692`) |
+| Readable | `toml::from_str` succeeds | — | Resets **both** counters (`src/record_lock.rs:534-535`) |
+| Empty | parse fails **and** `content.trim().is_empty()` | quarantine when `empty_retries > 200`, or `> 50` and the file is older than 100 ms | `quarantine_owned_lock` (`src/record_lock.rs:697`) |
+| Malformed / partially written | parse fails and content is non-empty | quarantine when `malformed_retries > 200` | `quarantine_owned_lock` (`src/record_lock.rs:697`) |
 
 Both retry arms sleep 1 ms between attempts. A *readable* record resets both counters, so a waiter that sees scattered empty reads over a long legitimate acquisition never eventually quarantines a perfectly good lock.
 
-**Transient contention is platform-gated.** `is_transient_lock_contention` (`src/record_lock.rs:770-778`) returns `true` only on Windows for `PermissionDenied`: a just-deleted file can briefly surface `PermissionDenied` in a pending-delete state. On Unix the same condition is *stable* (lock file owned by another UID, or a non-traversable `.transaction` directory), so retrying it spins forever with no error and no timeout. The `#[cfg(windows)]` / `#[cfg(not(windows))]` split is the fix for a hang that applied the Windows workaround unconditionally.
+**Transient contention is platform-gated.** `is_transient_lock_contention` (`src/record_lock.rs:774-776`) returns `true` only on Windows for `PermissionDenied`: a just-deleted file can briefly surface `PermissionDenied` in a pending-delete state. On Unix the same condition is *stable* (lock file owned by another UID, or a non-traversable `.transaction` directory), so retrying it spins forever with no error and no timeout. The `#[cfg(windows)]` / `#[cfg(not(windows))]` split is the fix for a hang that applied the Windows workaround unconditionally.
 
-**Deadline.** `LOCK_ACQUIRE_TIMEOUT` is 30 s (`transaction.rs:1023-1027`). The deadline is checked in the "lock removed or transient read" arm (`transaction.rs:1131-1140`) and returns `Transaction lock acquisition timed out`. The empty and malformed arms are bounded by their retry counters instead, not by the deadline.
+**Deadline.** `LOCK_ACQUIRE_TIMEOUT` is 30 s (`transaction.rs:882`). The deadline is checked in the "lock removed or transient read" arm (`transaction.rs:981`) and returns `Transaction lock acquisition timed out`. The empty and malformed arms are bounded by their retry counters instead, not by the deadline.
 
-**A failed `write_all` no longer leaves a 0-byte lock file behind.** If the record write fails after `create_new` succeeded, the file this call created is removed before the error is returned (`transaction.rs:1097-1104`); otherwise every later acquirer would spin through the empty-content ladder on a file that can never become valid.
+**A failed `write_all` no longer leaves a 0-byte lock file behind.** If the record write fails after `create_new` succeeded, the file this call created is removed before the error is returned (`src/record_lock.rs:662-667`); otherwise every later acquirer would spin through the empty-content ladder on a file that can never become valid.
 
-**Quarantine is rename-based and GC'd.** `quarantine_owned_lock` (`src/record_lock.rs:692`) renames the lock to `transaction.lock.quarantine.<uuid>`; a `NotFound` from a concurrent writer's quarantine is treated as success. Old quarantine files are pruned by `prune_quarantine_files` with `QUARANTINE_RETENTION` = 7 days (`src/record_lock.rs:781,790`).
+**Quarantine is rename-based and GC'd.** `quarantine_owned_lock` (`src/record_lock.rs:697`) renames the lock to `transaction.lock.quarantine.<uuid>`; a `NotFound` from a concurrent writer's quarantine is treated as success. Old quarantine files are pruned by `prune_quarantine_files` with `QUARANTINE_RETENTION` = 7 days (`src/record_lock.rs:794`, `:785`).
 
 ### API
 
@@ -365,23 +365,23 @@ Both retry arms sleep 1 ms between attempts. A *readable* record resets both cou
 
 ### The Mutation Gate
 
-`gate_mutation_on_interrupted_transactions(sync_state_dir, transaction_dir)` (`transaction.rs:2510-2614`) is the mandatory pre-mutation check. Its policy:
+`gate_mutation_on_interrupted_transactions(sync_state_dir, transaction_dir)` (`src/transaction.rs:2134`) is the mandatory pre-mutation check. Its policy:
 
-1. **Corrupt journals** → fail closed. Mutations are refused with a pointer to `snp repair` (`transaction.rs:2516-2535`).
-2. **`UnsafeFailed` journals** → fail closed; the journal is preserved for manual investigation (`transaction.rs:2547-2562`).
-3. **Zero actionable journals** → terminal journals with no artifacts are removed one at a time through exact recovery, each under its own transaction lock with re-validation (`transaction.rs:2570-2591`).
-4. **Exactly one actionable journal** → auto-recover it (auto-rollback for `Prepared`/`RollingBack`, finalize for `CommittedLocal`, resume cleanup for `CleaningUp`) (`transaction.rs:2593-2601`).
-5. **Two or more actionable journals** → refuse and direct the user to `snp repair` (`transaction.rs:2603-2613`).
+1. **Corrupt journals** → fail closed. Mutations are refused with a pointer to `snp repair` (`transaction.rs:2134-2168`).
+2. **`UnsafeFailed` journals** → fail closed; the journal is preserved for manual investigation (`transaction.rs:2170-2185`).
+3. **Zero actionable journals** → terminal journals with no artifacts are removed one at a time through exact recovery, each under its own transaction lock with re-validation (`transaction.rs:2192-2210`).
+4. **Exactly one actionable journal** → auto-recover it (auto-rollback for `Prepared`/`RollingBack`, finalize for `CommittedLocal`, resume cleanup for `CleaningUp`) (`transaction.rs:2210-2232`).
+5. **Two or more actionable journals** → refuse and direct the user to `snp repair` (`transaction.rs:2225-2235`).
 
 `check_interrupted_transactions` is a **scan helper, not the gate**. Calling the scan and proceeding anyway reproduces the corruption it exists to prevent.
 
-`RecoveryClass` (`transaction.rs:402-418`): `Rollback`, `FinalizeCommittedLocal`, `ResumeCleanup`, `CleanupLegacyCommitted`, `CleanupLegacyRolledBack`, `RemoveTerminalJournal`, `UnsafeFailed`.
+`RecoveryClass` (`transaction.rs:285-300`): `Rollback`, `FinalizeCommittedLocal`, `ResumeCleanup`, `CleanupLegacyCommitted`, `CleanupLegacyRolledBack`, `RemoveTerminalJournal`, `UnsafeFailed`.
 
 ### Crash Recovery
 
 `scan_transaction_journals()` scans the `.transaction` subdirectory of the state directory for `txn-*.toml` files and reports both parsed journals and corrupt ones. Journals in interruptible states (`Prepared`, `BackupsDurable`, `Committing`, `CommittedLocal`, `RollingBack`, `CleaningUp`) represent interrupted operations. The `snp repair` command detects these and offers automatic rollback.
 
-`recover_transaction_by_id` (`transaction.rs:771-846`) is the canonical transaction-specific recovery API. It validates the transaction ID, **acquires the transaction lock first**, loads and classifies the journal *under* the lock, compares the actual classification against the expected one *under* the lock (a mismatch returns `stale repair action` and asks the user to re-run `snp repair`), and only then executes the recovery path — all while holding the lock.
+`recover_transaction_by_id` (`transaction.rs:646-718`) is the canonical transaction-specific recovery API. It validates the transaction ID, **acquires the transaction lock first**, loads and classifies the journal *under* the lock, compares the actual classification against the expected one *under* the lock (a mismatch returns `stale repair action` and asks the user to re-run `snp repair`), and only then executes the recovery path — all while holding the lock.
 
 ### Journal Lifecycle
 
@@ -400,15 +400,15 @@ Both retry arms sleep 1 ms between attempts. A *readable* record resets both cou
 
 ### Artifact Path Validation
 
-All transaction artifact paths (backup, staged, destination) are validated by `validate_contained_path` (`transaction.rs:1520`) before use. The validation has three layers:
+All transaction artifact paths (backup, staged, destination) are validated by `validate_contained_path` (`transaction.rs:1162`) before use. The validation has three layers:
 
-1. **Lexical containment** (`lexically_within`, `transaction.rs:1594`): Both paths must be absolute. `Component::ParentDir` is explicitly rejected during normalization via `normalize_absolute_without_parent` (`transaction.rs:1625`) — any `..` component causes immediate rejection. This catches traversal even when the path doesn't exist yet (e.g. `<artifact-root>/../../outside.bin`).
-2. **Symlinked prefix rejection** (`reject_symlinked_existing_prefixes`, `transaction.rs:1649`): Walks from root toward child using `symlink_metadata` (not `fs::metadata`, so symlinks are not followed). If any existing intermediate component is a symlink, the path is rejected. This catches `<root>/link/missing.bin` where `link` is a symlink to outside and the final file is absent.
+1. **Lexical containment** (`lexically_within`, `transaction.rs:1236`): Both paths must be absolute. `Component::ParentDir` is explicitly rejected during normalization via `normalize_absolute_without_parent` (`transaction.rs:1267`) — any `..` component causes immediate rejection. This catches traversal even when the path doesn't exist yet (e.g. `<artifact-root>/../../outside.bin`).
+2. **Symlinked prefix rejection** (`reject_symlinked_existing_prefixes`, `transaction.rs:1291`): Walks from root toward child using `symlink_metadata` (not `fs::metadata`, so symlinks are not followed). If any existing intermediate component is a symlink, the path is rejected. This catches `<root>/link/missing.bin` where `link` is a symlink to outside and the final file is absent.
 3. **Canonical containment**: For existing paths, canonicalize both root and path and verify containment as defense in depth.
 
 The helper runs for every transaction state (not just on disk existence), and backup references are revalidated immediately before reading in rollback.
 
-Per-transaction artifacts live under `.transaction/artifacts/<txn-id>/` with `backups/` and `staged/` subdirectories (`transaction_artifact_dir`, `transaction.rs:1737`; used by `restore_cmd.rs:1179-1193`).
+Per-transaction artifacts live under `.transaction/artifacts/<txn-id>/` with `backups/` and `staged/` subdirectories (`transaction_artifact_dir`, `transaction.rs:1378`; used by `restore_cmd.rs:1204-1218`).
 
 ### CommittedLocal State (restore path + legacy)
 
@@ -438,50 +438,50 @@ pub struct LocalDataLockInfo {
 }
 ```
 
-`LocalDataLockInfo` derives `PartialEq, Eq` precisely so the reclaim path can compare the record it observed against the record currently on disk (`local_data.rs:35`).
+`LocalDataLockInfo` derives `PartialEq, Eq` precisely so the reclaim path can compare the record it observed against the record currently on disk (`local_data.rs:39`).
 
 ### Acquisition
 
-`acquire_local_data_lock(state_dir)` (`local_data.rs:111`) uses the same owned-lock protocol as the transaction lock — the shared implementation in `src/record_lock.rs`: `create_new(true)` on `local-data.lock`, immediately write the TOML record, `sync_all` (warn-only on failure), and return the guard.
+`acquire_local_data_lock(state_dir)` (`src/local_data.rs:131`) uses the same owned-lock protocol as the transaction lock — the shared implementation in `src/record_lock.rs`: `create_new(true)` on `local-data.lock`, immediately write the TOML record, `sync_all` (warn-only on failure), and return the guard.
 
 The two locks differ only by their **wait policy**, which is a required parameter of the shared protocol:
 
 - the transaction lock uses the **fail-fast** policy — a live owner is an immediate `Transaction lock held` error, and an unreadable record is bounded by a flat 30 s deadline;
 - the local-data lock uses the **wait-for-progress** policy — a 30 s base window that is extended on every hand-off, a 300 s hard cap, and a 250 ms poll ceiling.
 
-- **Deadline** — the 30 s base window from entry (`local_data.rs:154`), extended while the lock changes hands and bounded by the 300 s hard cap (`local_data.rs:155`). Exceeding it while the owner is alive returns `Local data lock held` / `Timed out waiting for local data lock after 30 seconds.`
-- **Backoff** — 10 ms doubling to a 250 ms cap while a live owner holds the lock (`local_data.rs:159`).
-- **Transient contention** — the same platform-gated `is_transient_lock_contention` as the transaction lock (`src/record_lock.rs:770-778`).
+- **Deadline** — the 30 s base window from entry (`local_data.rs:156`), extended while the lock changes hands and bounded by the 300 s hard cap (`local_data.rs:157`). Exceeding it while the owner is alive returns `Local data lock held` / `Timed out waiting for local data lock after 30 seconds.`
+- **Backoff** — 10 ms doubling to a 250 ms cap while a live owner holds the lock (`local_data.rs:161`).
+- **Transient contention** — the same platform-gated `is_transient_lock_contention` as the transaction lock (`src/record_lock.rs:774-776`).
 
 ### Bounded Retry Ladder
 
-The local-data lock uses the same three-arm ladder as the transaction lock (`local_data.rs:199-258`):
+The local-data lock uses the same three-arm ladder as the transaction lock (`src/record_lock.rs:528-582`):
 
 | Arm | Condition | Bound | Action |
 |-----|-----------|-------|--------|
-| Readable | parse succeeds | — | Resets both counters (`local_data.rs:200-208`) |
-| Empty | parse fails and content is empty | quarantine when `empty_retries > 200`, or `> 50` and the file is older than 100 ms | `quarantine_owned_lock(&lock_path, None)` (`src/record_lock.rs:692`) |
-| Malformed / partially written | parse fails and content is non-empty | quarantine when `malformed_retries > 200` | `quarantine_owned_lock(&lock_path, None)` (`src/record_lock.rs:692`) |
+| Readable | parse succeeds | — | Resets both counters (`src/record_lock.rs:534-535`) |
+| Empty | parse fails and content is empty | quarantine when `empty_retries > 200`, or `> 50` and the file is older than 100 ms | `quarantine_owned_lock(&lock_path, None)` (`src/record_lock.rs:697`) |
+| Malformed / partially written | parse fails and content is non-empty | quarantine when `malformed_retries > 200` | `quarantine_owned_lock(&lock_path, None)` (`src/record_lock.rs:697`) |
 
-The empty arm additionally checks the 30 s deadline and returns a typed error naming the likely cause — a writer interrupted between creating and writing the lock file (`local_data.rs:229-238`).
+The empty arm additionally checks the 30 s deadline and returns a typed error naming the likely cause — a writer interrupted between creating and writing the lock file (`src/local_data.rs:99-108`).
 
 **Before this ladder existed, a 0-byte `local-data.lock` hung every mutation forever.** A 0-byte file can arise from a failed `write_all` or from SIGKILL between `create_new` and `write_all`. Because the record can never become valid, no reclaim path was reachable and every later acquirer spun indefinitely with no error and no timeout.
 
-**A failed `write_all` deletes the file it created.** The record write removes the just-created 0-byte lock before returning the error (`local_data.rs:152-163`), so the poison file never reaches the ladder.
+**A failed `write_all` deletes the file it created.** The record write removes the just-created 0-byte lock before returning the error (`src/record_lock.rs:662-667`), so the poison file never reaches the ladder.
 
 ### Ownership-Verified Reclaim
 
 Stale-lock reclaim renames the lock file. Reading the record and checking the owner's liveness are **not atomic**, so a writer that decided to reclaim could rename away a *live* lock that another writer had already reclaimed and re-acquired in the meantime — silently putting two processes inside the critical section.
 
-`quarantine_owned_lock(lock_path, observed)` (`src/record_lock.rs:692`) therefore re-reads the record and compares it to the one the caller observed before renaming. If the record changed, or is no longer parseable, the rename is **skipped** and the current owner is left alone. `observed = None` is used only for the empty/malformed arms, where there is no owner identity to compare — the same trade-off `Drop` makes for unparseable content.
+`quarantine_owned_lock(lock_path, observed)` (`src/record_lock.rs:697`) therefore re-reads the record and compares it to the one the caller observed before renaming. If the record changed, or is no longer parseable, the rename is **skipped** and the current owner is left alone. `observed = None` is used only for the empty/malformed arms, where there is no owner identity to compare — the same trade-off `Drop` makes for unparseable content.
 
-Both reclaim call sites pass the observed record: dead owner (`local_data.rs:268`) and PID reuse via start-token mismatch (`local_data.rs:297`).
+Both reclaim call sites pass the observed record: dead owner (`src/record_lock.rs:595`) and PID reuse via start-token mismatch (`src/record_lock.rs:629`).
 
-Quarantine files are named `local-data.lock.quarantine.<uuid>` and pruned by `prune_quarantine_files` with the same 7-day retention (`src/record_lock.rs:790`).
+Quarantine files are named `local-data.lock.quarantine.<uuid>` and pruned by `prune_quarantine_files` with the same 7-day retention (`src/record_lock.rs:785-794`).
 
 ### Relationship to Backup Snapshot Capture
 
-`snp backup` acquires the local-data lock for the duration of snapshot capture (`backup_cmd.rs:74-78`), reading the library generation before and after the copy so a concurrent mutation is detected as a torn snapshot. The mirror-image rule holds on the write side: `save_library` (`persistence.rs:271-274`), `save_snippets` (`commands/mod.rs:217-218`), and every `LibraryManager` mutator (`manager.rs:657-660`) take the same lock, so backup sees either the complete before-state or the complete after-state of all local data, never a mixed state.
+`snp backup` acquires the local-data lock for the duration of snapshot capture (`backup_cmd.rs:74-78`), reading the library generation before and after the copy so a concurrent mutation is detected as a torn snapshot. The mirror-image rule holds on the write side: `save_library` (`persistence.rs:257-278`), `save_snippets` (`commands/mod.rs:299-314`), and every `LibraryManager` mutator (`src/library/manager.rs:773-775`) take the same lock, so backup sees either the complete before-state or the complete after-state of all local data, never a mixed state.
 
 ---
 
@@ -536,7 +536,6 @@ pub struct ValidationReport {
 | `W-ORPHAN-FILE` | Warning | File in `libraries/` not in index |
 | `W-NO-PRIMARY` | Warning | No primary library set |
 | `W-LIB-UNREADABLE` | Warning | Library file unreadable; excluded from the usage-orphan check |
-| `W-LIB-INDEX-UNREADABLE` | Warning | Library index unreadable; usage-orphan check skipped |
 | `W-USAGE-ORPHAN` | Warning | Usage entry references deleted snippet |
 | `W-INSECURE-PERMS` | Warning | Config file has world-readable/group-writable bits |
 | `W-CORRUPT-BAK` | Warning | Corrupt backup file exists |
@@ -634,10 +633,10 @@ Each file in the backup has a SHA-256 digest recorded in the manifest. Restore v
 
 ### Restore Flow
 
-1. Gate against foreign interrupted transactions (`restore_cmd.rs:1142-1145`)
-2. Acquire `LocalDataLock` (`restore_cmd.rs:1146`)
-3. Acquire the transaction lock (`restore_cmd.rs:1147`)
-4. Begin transaction journal (`begin_transaction`, `restore_cmd.rs:1168`)
+1. Gate against foreign interrupted transactions (`restore_cmd.rs:1168-1171`)
+2. Acquire `LocalDataLock` (`restore_cmd.rs:1172`)
+3. Acquire the transaction lock (`restore_cmd.rs:1173`)
+4. Begin transaction journal (`begin_transaction`, `restore_cmd.rs:1193`)
 5. Load and validate manifest (`manifest.toml` or `manifest.json`)
 6. Validate every source artifact (checksum, size, symlink rejection)
 7. Validate every destination path (traversal, reserved names, kind constraints)
@@ -645,13 +644,13 @@ Each file in the backup has a SHA-256 digest recorded in the manifest. Restore v
 9. Validate duplicate snippet IDs (`validate_library_no_duplicate_ids`)
 10. Load every affected current file
 11. Compute full restore plan in memory (detect conflicts, produce deterministic report)
-12. Create durable backups for every existing destination under `.transaction/artifacts/<txn-id>/backups/` (`restore_cmd.rs:1179-1186`)
-13. Create durable staged files under `.transaction/artifacts/<txn-id>/staged/` (`restore_cmd.rs:1191-1193`)
+12. Create durable backups for every existing destination under `.transaction/artifacts/<txn-id>/backups/` (`restore_cmd.rs:1224-1230`)
+13. Create durable staged files under `.transaction/artifacts/<txn-id>/staged/` (`restore_cmd.rs:1309-1312`)
 14. fsync files and required parent directories according to durability class
-15. Populate all journal fields, including hashes and action; advance to `BackupsDurable` (`restore_cmd.rs:1295`)
-16. Advance to `Committing { next_commit_position: 0 }` (`restore_cmd.rs:1304`) and perform live replacements via `atomic_replace` — `Durability::DurableUserData` with `preserve_permissions` for existing destinations, `Durability::SensitiveConfig` for newly created ones — persisting `Committing { next_commit_position }` only after each verified write (`restore_cmd.rs:1561`)
-17. Advance to `CommittedLocal { pending: PendingFinalization }` — records pending sync intent atomically (`restore_cmd.rs:1636, 1699`)
-18. Mark journal committed only after all live writes succeed and pending intent is recorded (`commit_transaction`, `restore_cmd.rs:1713, 1732`)
+15. Populate all journal fields, including hashes and action; advance to `BackupsDurable` (`restore_cmd.rs:1319`)
+16. Advance to `Committing { next_commit_position: 0 }` (`restore_cmd.rs:1328`) and perform live replacements via `atomic_replace` — `Durability::DurableUserData` with `preserve_permissions` for existing destinations, `Durability::SensitiveConfig` for newly created ones — persisting `Committing { next_commit_position }` only after each verified write (`restore_cmd.rs:1578`)
+17. Advance to `CommittedLocal { pending: PendingFinalization }` — records pending sync intent atomically (`restore_cmd.rs:1640`)
+18. Mark journal committed only after all live writes succeed and pending intent is recorded (`commit_transaction`, `restore_cmd.rs:1712`)
 19. Release transaction lock
 20. Release `LocalDataLock`
 21. Schedule auto-sync once, after commit, if policy permits
@@ -730,7 +729,7 @@ pub struct RepairItem {
 
 ### Backup Before Repair
 
-`snp repair --apply` always creates a timestamped backup at `~/.config/snp/backups/repair-<timestamp>-<uuid>/` before any mutations (`repair_cmd.rs:214-216, 872-905`). The backup copies the whole `libraries/` directory plus `libraries.toml` and `usage.toml`.
+`snp repair --apply` always creates a timestamped backup at `~/.config/snp/backups/repair-<timestamp>-<uuid>/` before any mutations (`repair_cmd.rs:938`). The backup copies the whole `libraries/` directory plus `libraries.toml` and `usage.toml`.
 
 Transaction recovery inside repair goes through `recover_transaction_by_id`, so each journal is classified, re-validated, and recovered under the transaction lock.
 
@@ -788,7 +787,7 @@ Note: `Snippet::new()` creates a snippet with an empty `id`. The deterministic I
 
 ### Deterministic Legacy IDs
 
-For legacy snippets with missing IDs, `load_library()` generates deterministic provisional IDs using SHA-256 (`src/library/persistence.rs:128-157`). The hashed preimage is:
+For legacy snippets with missing IDs, `load_library()` generates deterministic provisional IDs using SHA-256 (`src/library/persistence.rs:127-156`). The hashed preimage is:
 
 ```
 "snip-it-legacy-id-v1\0"
@@ -802,7 +801,7 @@ For legacy snippets with missing IDs, `load_library()` generates deterministic p
 + occurrence.to_le_bytes()
 ```
 
-For a **duplicate explicit ID** the preimage is (`persistence.rs:160-190`):
+For a **duplicate explicit ID** the preimage is (`persistence.rs:159-189`):
 
 ```
 "snip-it-duplicate-id-v1\0"
@@ -857,16 +856,16 @@ This ensures repeated loads of identical file content produce identical IDs with
 - All sensitive files created with 0o600 permissions
 - Config directory created with 0o700 permissions
 - Kernel-backed locks (the auto-sync execution lock, the sync-server singleton) use the process file lock (`flock`/`LockFileEx`) for atomic acquisition; the kernel state is the sole mutual-exclusion authority and ownership is never reused based on PID liveness inspection
-- Owned-record locks (`transaction.lock`, `local-data.lock`) do **not** use a kernel lock: they are created with `O_EXCL` (`create_new(true)`) plus a TOML owner record (`transaction.rs:1085-1088`, `local_data.rs:140-143`). A stale owner is reclaimed by observing the recorded PID and comparing start tokens (`transaction.rs:1205-1247`, `local_data.rs:261-299`)
+- Owned-record locks (`transaction.lock`, `local-data.lock`) do **not** use a kernel lock: they are created with `O_EXCL` (`create_new(true)`) plus a TOML owner record (`src/record_lock.rs:485-489`, `local_data.rs:140-143`). A stale owner is reclaimed by observing the recorded PID and comparing start tokens (`src/record_lock.rs:461-580`, `local_data.rs:322-354`)
 - Auto-sync lock ownership uses start-token + nonce diagnostics only; the kernel state is the sole mutual-exclusion authority
 - Atomic writes: temp-file-then-rename with `validate_target` (rejects FIFOs, sockets, devices)
 - Transaction artifact path validation rejects `Component::ParentDir` during lexical normalization and rejects missing children below symlinked intermediate components
 - Transaction journals use UUID-based filenames and O_EXCL locks
 - Backup checksums: SHA-256 per file, verified before restore
 - Backup redaction: API keys stripped from sync.toml copies
-- Owned-record lock reclaim is **ownership-verified** for the local-data lock: the record on disk is re-read and compared before the rename (`local_data.rs:322-354`), so a live lock is never renamed away by a racing reclaimer
+- Owned-record lock reclaim is **ownership-verified** for both locks: the record on disk is re-read and compared before the rename (`src/record_lock.rs:705-735`), so a live lock is never renamed away by a racing reclaimer
 - Lock records are `0o600`-scoped by construction: the config directory is `0o700` and the temp/record files inherit that
-- `SNP_ALLOW_DIR_FSYNC_FAILURE` is inert in production builds (`atomic.rs:217-226`)
+- `SNP_ALLOW_DIR_FSYNC_FAILURE` is inert in production builds (`atomic.rs:207-216`)
 
 ---
 
@@ -904,11 +903,11 @@ This ensures repeated loads of identical file content produce identical IDs with
 
 ## Invariants
 
-1. **The save path never post-processes `toml::to_string_pretty` output.** There is exactly one serialization-then-write site and nothing runs between them (`persistence.rs:249-257`).
+1. **The save path never post-processes `toml::to_string_pretty` output.** There is exactly one serialization-then-write site and nothing runs between them (`src/library/persistence.rs:360-367`).
 2. **The persisted format carries no schema version.** Introducing one is a schema change: it requires a migration plus a version bump, and the version key must be written through `toml::Table` — never `toml::Value`, which collapses array-of-tables.
 3. **Every local mutation is gated** by `gate_mutation_on_interrupted_transactions(sync_state_dir, transaction_dir)`, and the gate receives *both* directories.
-4. **One interrupted journal → auto-rollback; multiple or incomplete journals → refuse** and direct the user to `snp repair` (`transaction.rs:2593-2613`).
-5. **Lock acquisition order is `LocalDataLock` → `TransactionLock` → writes** (`restore_cmd.rs:1133`). Never invert.
+4. **One interrupted journal → auto-rollback; multiple or incomplete journals → refuse** and direct the user to `snp repair` (`transaction.rs:2210-2252`).
+5. **Lock acquisition order is `LocalDataLock` → `TransactionLock` → writes** (`restore_cmd.rs:1172-1173`). Never invert.
 6. **The gate runs before either lock is taken**, and it releases the transaction lock before returning — so the gate can never invert the order.
 7. **Journals live in `<config>/.transaction/`.** Transaction APIs take `.transaction`; pending-marker APIs take the state dir.
 8. **Absence of a journal is the true terminal indicator.** Terminal states are never persisted by new code paths.
@@ -932,4 +931,4 @@ This ensures repeated loads of identical file content produce identical IDs with
 - **Adding a cleanup/normalization pass after `toml::to_string_pretty` silently corrupts user data.** The serializer already picks correct quoting and escaping for tabs, trailing whitespace, and CRLF.
 - **`quote_strings_containing_backslashes` must never touch serialized output.** It cannot distinguish a triple-quoted multi-line string from an ordinary double-quoted one, and its single-quoted output preserves `\t` as a literal two-character pair. It survives only for callers that hand-write TOML.
 - **Reading is not the same as resolving.** `resolve_selector_readonly` never migrates; `resolve_selector` calls `ensure_library_mode()` and can rewrite metadata. Picking the wrong one reintroduces recovery side effects — see [library.md](library.md).
-- **Unit tests must not write to the real `~/.config/snp/`.** `save_library` derives its gate and local-data-lock paths from the *config directory*, not from the target library path (`persistence.rs:264-265`), and `ScopedConfigDir` (`src/utils/config.rs:35-57`, `#[cfg(any(test, feature = "test-support"))]`) binds a per-test, thread-local config directory.
+- **Unit tests must not write to the real `~/.config/snp/`.** `save_library` derives its gate and local-data-lock paths from the *config directory*, not from the target library path (`persistence.rs:257-278`), and `ScopedConfigDir` (`src/utils/config.rs:37-39`, `#[cfg(any(test, feature = "test-support"))]`) binds a per-test, thread-local config directory.

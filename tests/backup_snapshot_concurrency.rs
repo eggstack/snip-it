@@ -1,4 +1,4 @@
-//! Backup snapshot coherence tests (Workstream F).
+//! Backup snapshot coherence tests.
 //!
 //! Verifies that backup captures a consistent generation of library files
 //! and handles concurrent mutation, symlinks, non-regular files, and
