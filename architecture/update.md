@@ -37,7 +37,7 @@ leaf (see [server.md](server.md)), or the update server's gRPC surface.
 | | `snp update` (client) | `snip-sync update` (server) |
 |---|---|---|
 | Transport | in-process `eggfetch-core` | external `curl` subprocess |
-| Dependency | `eggfetch-core = { version = "=0.4.0", default-features = false, features = ["standard-http1", "redirects", "tls-rustls", "tls-native-roots"] }` (`Cargo.toml:164-169`) | none — `curl` must be on `PATH` |
+| Dependency | `eggfetch-core = { version = "=0.4.1", default-features = false, features = ["standard-http1", "redirects", "tls-rustls", "tls-native-roots"] }` (`Cargo.toml:164-169`) | none — `curl` must be on `PATH` |
 | Redirect handling | `RedirectPolicy::strict(10)` inside eggfetch | `curl --location` (no `--max-redirs`; curl's own default applies — see Gotchas) |
 | Overall deadline | native per-request `Timeout.total` (60 s) | `curl --max-time 60` |
 | Initial-URL scheme | HTTPS only in production (`build_allow_http()` is `test-support` only) | HTTPS only in production (`validate_https_url`; `test-helpers` widens it) |
@@ -286,12 +286,12 @@ the CLI `--locked` flag.
 | Test | Pin |
 |------|-----|
 | `snp_updater_does_not_shell_out_to_curl` (`tests/architecture.rs:173`) | `src/update.rs` contains no `"curl"` / `curl_protocol` in non-comment lines (the server file is explicitly excluded from the scan) |
-| `snp_updater_pins_lean_eggfetch_profile` (`tests/architecture.rs:313`) | `Cargo.toml` contains `eggfetch-core = { version = "=0.4.0"` plus `"standard-http1"` and `"redirects"` |
+| `snp_updater_pins_lean_eggfetch_profile` (`tests/architecture.rs:313`) | `Cargo.toml` contains `eggfetch-core = { version = "=0.4.1"` plus `"standard-http1"` and `"redirects"` |
 | `snp_updater_delegates_redirects_and_total_timeout` (`:tests/architecture.rs:333`) | `src/update.rs` contains `RedirectPolicy::strict` and contains no `tokio::time::timeout`, `fn safe_get`, `fn is_redirect_status`, `fn redirect_location`, `fn redirect_target`, `follow_redirects(false)` |
 
 > **History.** The dependabot bump `bd8e988` moved the pin from `=0.2.0`
 > to `=0.2.2` and the literal assertion was synchronized at that time.
-> Subsequent refreshes advanced the pin to `=0.4.0` (current in
+> Subsequent refreshes advanced the pin to `=0.4.1` (current in
 > `Cargo.toml:166-171`); the guard now asserts it at `tests/architecture.rs:319-320`.
 > **Any future bump must update the test string in the same change** or the
 > architecture suite will fail.
@@ -321,10 +321,10 @@ no second HTTP client, no Tokio test runtime, no external network.
   MAX_REDIRECTS`, `downgrade == RedirectDowngradePolicy::Deny`) rather than
   re-testing eggfetch's own redirect engine. The `eggfetch-core 0.4.0` release
   notes state that redirect-policy values remain honored with `redirects`
-  enabled ([release notes](https://github.com/eggstack/eggfetch/releases/tag/v0.4.0));
-  this test verifies that `snp` selects downgrade denial, not the upstream
-  traversal implementation. Re-confirm upstream redirect semantics whenever
-  the exact pin moves.
+  enabled ([release notes](https://github.com/eggstack/eggfetch/releases/tag/v0.4.0)),
+  and `0.4.1` changes only the Python bindings and packaging. This test verifies
+  that `snp` selects downgrade denial, not the upstream traversal implementation.
+  Re-confirm upstream redirect semantics whenever the exact pin moves.
 - Endpoint overrides (`SNIP_UPDATE_CRATES_API_URL`,
   `SNIP_UPDATE_RELEASE_BASE_URL`) exist only under `test-support` /
   `test-helpers` (`src/update.rs:259-269`, `snip-sync/src/update.rs:150-160`)
@@ -363,7 +363,7 @@ no second HTTP client, no Tokio test runtime, no external network.
   (`src/update.rs:641-650`, `snip-sync/src/update.rs:419-424`), so the effective
   behavior is "always locked".
 - **`eggfetch-core` is pinned with `=`, not `^`.** `Cargo.toml:166-171` uses an
-  exact version. The manifest currently says `=0.4.0`, and the architecture
+  exact version. The manifest currently says `=0.4.1`, and the architecture
   test asserts the same pin (see [Architecture Pins](#architecture-pins)).
 - **The `curl` adapter has no explicit redirect-depth bound.** It relies on
   curl's own default (`--max-redirs` is not passed), while the client's

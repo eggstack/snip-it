@@ -304,7 +304,7 @@ fn never_called() {}
 }
 
 /// The updater uses the lean `standard-http1 + redirects` profile on
-/// `eggfetch-core =0.2.0`; its exact pin is now `=0.4.0` and must match
+/// `eggfetch-core =0.2.0`; its exact pin is now `=0.4.1` and must match
 /// the manifest assertion below. The `snp` updater stays on the lean profile,
 /// delegates redirect traversal to `RedirectPolicy::strict`, and uses native
 /// `Timeout.total` for the logical request/body deadline. A manual redirect
@@ -316,8 +316,8 @@ fn snp_updater_pins_lean_eggfetch_profile() {
     let source = fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("Failed to read {}: {e}", path.display()));
     assert!(
-        source.contains("eggfetch-core = { version = \"=0.4.0\""),
-        "snp updater must pin eggfetch-core =0.4.0"
+        source.contains("eggfetch-core = { version = \"=0.4.1\""),
+        "snp updater must pin eggfetch-core =0.4.1"
     );
     assert!(
         source.contains("\"standard-http1\""),
