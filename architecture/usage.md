@@ -27,8 +27,8 @@ pub struct UsageEntry { pub id: String, pub use_count: u64, pub last_used_at: Op
 
 | Type | Visibility | Role |
 |------|-----------|------|
-| `UsageData` | `pub` | Copy-out return type of `get_usage()`. A plain struct rather than a reference into the index, so callers never hold a borrow on the `UsageIndex` (`src/usage.rs:26-34`) |
-| `UsageIndex` | `pub` | The persisted index. Its `entries` field is **private**; access is via `entries()` (`src/usage.rs:41-45`) |
+| `UsageData` | `pub` | Copy-out return type of `get_usage()`. A plain struct rather than a reference into the index, so callers never hold a borrow on the `UsageIndex` (`src/usage.rs:31-34`) |
+| `UsageIndex` | `pub` | The persisted index. Its `entries` field is **private**; access is via `entries()` (`src/usage.rs:121`) |
 | `UsageEntry` | `pub` | One row: snippet ID + count + timestamp (`src/usage.rs:47-54`) |
 
 ## Key functions — `src/usage.rs:61-163`
@@ -119,7 +119,7 @@ last_used_at = 1700000000
 
 | Action | Count | Last-used | Source |
 |--------|:-----:|:---------:|--------|
-| Successful `run` | yes | yes | `src/commands/run_cmd.rs:179-184` |
+| Successful `run` | yes | yes | `src/commands/run_cmd.rs:179-183` |
 | Failed / cancelled `run` | no | no | usage is written only when `ProcessResult::is_done()` |
 | Successful `clip` | yes | yes | `src/commands/clip_cmd.rs:43-47` |
 | Cancelled `clip` | no | no | `record_use()` is inside the successful-copy branch |
@@ -137,42 +137,42 @@ command still succeeds (`src/commands/run_cmd.rs:181-183`,
   `legacy-<sha256 hex>` value from `docs/IDENTITY_CONTRACT.md`. It is stable
   across description edits and reordering, and it is *not* a UUID v4.
 - Orphaned entries (IDs with no live snippet) are classified by the shared
-  pure helper `library::find_orphaned_ids()` (`src/library/model.rs:169-177`),
-  so `validate` (warning diagnostic, `src/commands/validate_cmd.rs:461-466`)
-  and `repair` (prune candidate, `src/commands/repair_cmd.rs:434-453`) agree
+  pure helper `library::find_orphaned_ids()` (`src/library/model.rs:235-243`),
+  so `validate` (warning diagnostic, `src/commands/validate_cmd.rs:479-495`)
+  and `repair` (prune candidate, `src/commands/repair_cmd.rs:504`) agree
   on what "orphaned" means.
 - `UsageIndex::prune(&active_ids)` retains only live IDs
   (`src/usage.rs:114-118`); `repair` applies it via
-  `RepairAction::PruneOrphanedUsage` (`src/commands/repair_cmd.rs:667-670`).
+  `RepairAction::PruneOrphanedUsage` (`src/commands/repair_cmd.rs:731-736`).
 
 ## Readers
 
 
 | Reader | Source | Purpose |
 |--------|--------|---------|
-| TUI selection loop | `src/commands/mod.rs:476-505` | Loads the index once per session and builds a one-shot `HashMap` for O(1) per-snippet lookup (not O(k·m)) |
+| TUI selection loop | `src/commands/mod.rs:572-614` | Loads the index once per session and builds a one-shot `HashMap` for O(1) per-snippet lookup (not O(k·m)) |
 | `ui::SnippetListParams.usage` | `src/ui/mod.rs:614-628` | Optional `&[UsageData]` slice handed to the TUI; the TUI also reads usage for its own ordering hints (`src/ui/mod.rs:181`) |
 | `sort::rank_snippets` | `src/sort.rs:116-122` | The `usage` slice used by the `LastUsed` / `MostUsed` sort modes |
-| `list` command | `src/commands/list_cmd.rs:126` | `--sort last-used` / `--sort most-used` |
-| `validate` command | `src/commands/validate_cmd.rs:461-466` | Orphaned-usage-entry diagnostic |
-| `repair` command | `src/commands/repair_cmd.rs:434-453`, `:667-670` | Prune orphaned usage entries |
+| `list` command | `src/commands/list_cmd.rs:131-137` | `--sort last-used` / `--sort most-used` |
+| `validate` command | `src/commands/validate_cmd.rs:479-495` | Orphaned-usage-entry diagnostic |
+| `repair` command | `src/commands/repair_cmd.rs:504`, `:731-736` | Prune orphaned usage entries |
 
 ## Writers
 
 
 | Writer | Source |
 |--------|--------|
-| `run` command | `src/commands/run_cmd.rs:179-184` |
+| `run` command | `src/commands/run_cmd.rs:179-183` |
 | `clip` command | `src/commands/clip_cmd.rs:43-47` |
 
 ## Key Files
 
 
-- `src/usage.rs` — the whole module: types (`:26-54`), `usage_path` (`:57-59`), `UsageIndex` impl (`:61-163`), unit tests (`:165-283`)
-- `src/library/model.rs:169-177` — `find_orphaned_ids`, the shared orphan classifier
+- `src/usage.rs` — the whole module: types (`:31-54`), `usage_path` (`:57-59`), `UsageIndex` impl (`:61-163`), unit tests (`:166`)
+- `src/library/model.rs:235-243` — `find_orphaned_ids`, the shared orphan classifier
 - `src/commands/run_cmd.rs:175-184` — usage write on successful run
 - `src/commands/clip_cmd.rs:40-49` — usage write on successful clip
-- `src/commands/mod.rs:476-505` — session-scoped usage load and the one-shot lookup map
+- `src/commands/mod.rs:572-614` — session-scoped usage load and the one-shot lookup map
 - `src/sort.rs:116-122` — the `usage` slice consumed by `LastUsed` / `MostUsed`
 - `src/utils/config.rs:63` — `get_config_dir()`, the base for `usage.toml`
 ## Invariants
@@ -207,7 +207,7 @@ command still succeeds (`src/commands/run_cmd.rs:181-183`,
   reachable from the binary and integration tests, but it is **not** part of
   the supported external API — see [public_api.md](public_api.md).
 - **`snp backup --include-usage` opts usage into a local backup archive**
-  (`src/commands/backup_cmd.rs:26-28`, `:112-119`). That is a *local* copy,
+  (`src/commands/backup_cmd.rs:26-28`, `:113-120`). That is a *local* copy,
   not a sync — but it is the one path where `usage.toml` leaves the config
   directory.
 - **`last_used_at` is epoch seconds, not milliseconds.** The JSON schema

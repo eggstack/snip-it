@@ -11,7 +11,7 @@ literal `<` or `>` live inside a command.
 
 **File**: `src/utils/variables.rs` (1947 lines — parser, Pet-choice support,
 diagnostics, `VariableAssignments`, and the unit-test tail that starts at
-`src/utils/variables.rs:794`).
+`src/utils/variables.rs:788`).
 
 **Not covered here:** the TUI prompt dialog (`src/ui/variables.rs`), the
 non-interactive `--var` CLI surface (`src/commands/get_cmd.rs`), and the
@@ -30,7 +30,7 @@ grammar and the algorithms.
 | `\\` | Escaped backslash — literal `\` |
 
 The name and the default are trimmed of surrounding whitespace
-(`src/utils/variables.rs:248-249`); the split is on the **first** `=`, so a
+(`src/utils/variables.rs:245-246`); the split is on the **first** `=`, so a
 default may itself contain `=`.
 
 ## Data Structures
@@ -62,7 +62,7 @@ pub struct Variable {
 
 `default` is a convenience mirror of `kind`: `None` for `Required`,
 `Some(default)` for `DefaultValue`, `Some(first_choice)` for `Choices`
-(`src/utils/variables.rs:300-315`).
+(`src/utils/variables.rs:295-310`).
 
 ### VariableDiagnostic
 
@@ -82,8 +82,8 @@ pub struct VariableDiagnostic {
 ```
 
 Codes emitted by the parser: `choice.malformed`, `choice.empty`,
-`choice.unclosed`, `var.duplicate` (`src/utils/variables.rs:432`, `:444`,
-`:456`, `:477`).
+`choice.unclosed`, `var.duplicate` (`src/utils/variables.rs:424`, `:436`,
+`:447`, `:467`).
 
 ### VariableAssignments
 
@@ -96,13 +96,13 @@ pub struct VariableAssignments(std::collections::BTreeMap<String, String>);
 Explicit **non-interactive** assignments from `--var key=value` CLI arguments
 (`src/commands/get_cmd.rs:112-114`).
 
-- `parse_arg(s)` (`src/utils/variables.rs:575-591`) splits on the **first**
+- `parse_arg(s)` (`src/utils/variables.rs:565-581`) splits on the **first**
   `=`, trims the key, rejects a missing `=` and an empty key. The value keeps
   everything after the first `=` verbatim.
-- `from_pairs(pairs)` (`src/utils/variables.rs:596-612`) **deduplicates**
+- `from_pairs(pairs)` (`src/utils/variables.rs:586-602`) **deduplicates**
   identical keys and **rejects** conflicting values for the same key with a
   typed `SnipError`.
-- `get(name)` (`src/utils/variables.rs:615-617`) is the lookup used by the
+- `get(name)` (`src/utils/variables.rs:605-607`) is the lookup used by the
   non-interactive expansion path.
 
 ## Parsing
@@ -118,26 +118,26 @@ Returns the variables of a command **in source order, left to right** — the
 order is positional and is what `expand_command` relies on.
 
 Internally it delegates to `extract_variable_tokens()`
-(`src/utils/variables.rs:178-294`), which walks the command character by
+(`src/utils/variables.rs:175-289`), which walks the command character by
 character:
 
 1. Tracks backslash state so an escaped `\<` never opens a variable
-   (`src/utils/variables.rs:187-197`).
+   (`src/utils/variables.rs:184-194`).
 2. On an unescaped `<`, scans forward with a **depth counter** so nested
-   brackets are matched (`src/utils/variables.rs:200-243`). Inside the body,
+   brackets are matched (`src/utils/variables.rs:197-240`). Inside the body,
    `\\`, `\<`, and `\>` are unescaped to a single character; any other
-   backslash sequence keeps its backslash (`src/utils/variables.rs:203-225`).
+   backslash sequence keeps its backslash (`src/utils/variables.rs:200-222`).
 3. Splits the body on the first `=` into `name` and `default`
-   (`src/utils/variables.rs:247-249`).
+   (`src/utils/variables.rs:244-246`).
 4. Detects Pet choice syntax via `is_choice_syntax`
    (`src/utils/variables.rs:102-104`: starts with `|_` **and** ends with `||`)
    and parses it with `extract_choices`
-   (`src/utils/variables.rs:117-156`).
+   (`src/utils/variables.rs:117-153`).
 5. Drops tokens with an empty name — a bare `<>` yields no variable
-   (`src/utils/variables.rs:286-289`).
+   (`src/utils/variables.rs:282-284`).
 
 A token whose `depth != 0` at the end of the scan (an unclosed `<`) is
-discarded entirely (`src/utils/variables.rs:245`).
+discarded entirely (`src/utils/variables.rs:242`).
 
 ### parse_variables_diagnostics()
 
@@ -151,18 +151,18 @@ choice-syntax problems the token extractor silently tolerates:
 
 | Code | Condition | Site |
 |------|-----------|------|
-| `choice.malformed` | body starts with `\|_` and ends with `\|\|`, but `extract_choices` returns `None` | `src/utils/variables.rs:428-436` |
-| `choice.empty` | body parses to zero choices | `src/utils/variables.rs:437-449` |
-| `choice.unclosed` | body starts with `\|_` but does not end with `\|\|` or `_\|` | `src/utils/variables.rs:450-461` |
-| `var.duplicate` | a variable name appears a second time | `src/utils/variables.rs:469-481` |
+| `choice.malformed` | body starts with `\|_` and ends with `\|\|`, but `extract_choices` returns `None` | `src/utils/variables.rs:421-428` |
+| `choice.empty` | body parses to zero choices | `src/utils/variables.rs:429-441` |
+| `choice.unclosed` | body starts with `\|_` but does not end with `\|\|` or `_\|` | `src/utils/variables.rs:442-452` |
+| `var.duplicate` | a variable name appears a second time | `src/utils/variables.rs:460-471` |
 
 The duplicate diagnostic fires on the **second** occurrence only
-(`*count == 2`, `src/utils/variables.rs:472`), so a name repeated three
+(`*count == 2`, `src/utils/variables.rs:462`), so a name repeated three
 times produces one warning.
 
 Diagnostics are warnings — they never fail a parse. Malformed choice syntax
 falls back to a plain `DefaultValue`
-(`src/utils/variables.rs:259-265`).
+(`src/utils/variables.rs:256-261`).
 
 ### extract_variables_for_display()
 
@@ -190,12 +190,12 @@ mode degrades to a literal substitution.
 #### Algorithm
 
 1. Tokenize the command once with `extract_variable_tokens()`
-   (`src/utils/variables.rs:645`). Each token remembers its raw, trimmed body
-   in `VariableToken::content` (`src/utils/variables.rs:170-176`) — that string
+   (`src/utils/variables.rs:639`). Each token remembers its raw, trimmed body
+   in `VariableToken::content` (`src/utils/variables.rs:167-173`) — that string
    is the **match key** between the two parsers.
 2. Walk the command with its own scanner. Escaped `\<` is emitted as a
-   literal `<` (`src/utils/variables.rs:666-670`); `\\` becomes `\`
-   (`src/utils/variables.rs:657-663`).
+   literal `<` (`src/utils/variables.rs:656-660`); `\\` becomes `\`
+   (`src/utils/variables.rs:647-653`).
 3. On an unescaped `<`, scan the body with the same depth-counter logic and
    compare it against `tokens[token_idx].content`.
 4. On a match, advance the cursor and look up a value:
@@ -217,7 +217,7 @@ second, and so on. The `usage_count` map is what makes repeated variables
 work. A supplied value is inserted **trimmed**.
 
 5. If no value is supplied, the fallback is chosen by kind
-   (`src/utils/variables.rs:759-774`):
+   (`src/utils/variables.rs:749-764`):
 
 | Kind | Fallback when no value was supplied |
 |------|--------------------------------------|
@@ -230,7 +230,7 @@ missing rather than silently substituting something wrong.
 
 6. If the body does not match any token, it is echoed verbatim — `<`,
    the raw body, and (when the bracket was closed) `>`
-   (`src/utils/variables.rs:775-781`).
+   (`src/utils/variables.rs:765-771`).
 
 #### Token-cursor resynchronization
 
@@ -239,7 +239,7 @@ missing rather than silently substituting something wrong.
 by position leaves `token_idx` stuck on the bad entry, and **every later
 variable in the command silently fails to expand too**.
 
-`expand_command` therefore resynchronizes (`src/utils/variables.rs:718-744`):
+`expand_command` therefore resynchronizes (`src/utils/variables.rs:638-786`):
 
 ```rust
 // src/utils/variables.rs:724-744
@@ -307,8 +307,8 @@ hands a command to the shell or the clipboard therefore strips first:
 | Surface | Site |
 |---------|------|
 | TUI snippet preview panel | `src/ui/mod.rs:505`, `src/ui/mod.rs:513` |
-| TUI **visual-range multi-select copy** | `src/ui/mod.rs:1730` — the selected range is mapped through `strip_escape_sequences` before being joined with newlines and written to the clipboard |
-| `snp get` output (default, `--field command`) | `src/commands/get_cmd.rs:238`, `:251`, `:282`, `:329` |
+| TUI **visual-range multi-select copy** | `src/ui/mod.rs:1721` — the selected range is mapped through `strip_escape_sequences` before being joined with newlines and written to the clipboard |
+| `snp get` output (default, `--field command`) | `src/commands/get_cmd.rs:236`, `:249`, `:278`, `:325` |
 | Interactive run path with no variables | `src/commands/mod.rs:408` |
 
 The multi-select case is the one that matters most: the user selects a range
@@ -331,7 +331,7 @@ warning (`src/ui/mod.rs:501`, `:394`).
 ### Duplicate names
 
 - `parse_variables` returns **every** occurrence — `<a> <a> <b>` yields three
-  variables (`src/utils/variables.rs:1277`).
+  variables (`src/utils/variables.rs:293-320`).
 - `parse_variables_diagnostics` emits one `var.duplicate` warning on the
   second occurrence.
 - `expand_command` consumes values **positionally per name**, so `<a> <a>`
@@ -344,21 +344,21 @@ The depth counter means `<` and `>` nest:
 
 | Command | Parsed name |
 |---------|-------------|
-| `<outer<inner>>` | `outer<inner>` (`src/utils/variables.rs:995-999`) |
-| `a<b<c>>d` | `b<c>` (`src/utils/variables.rs:1011-1015`) |
-| `<<>>` | `<>` (`src/utils/variables.rs:1018-1022`) |
+| `<outer<inner>>` | `outer<inner>` (`src/utils/variables.rs:985-989`) |
+| `a<b<c>>d` | `b<c>` (`src/utils/variables.rs:1001-1005`) |
+| `<<>>` | `<>` (`src/utils/variables.rs:1008-1012`) |
 
 An escaped `>` inside the body does not close the variable:
-`<var\>>` parses to the name `var>` (`src/utils/variables.rs:1038-1040`).
+`<var\>>` parses to the name `var>` (`src/utils/variables.rs:1028-1030`).
 
 ### Unmatched delimiters
 
 | Command | Behaviour |
 |---------|-----------|
-| `echo <unclosed` | No variable is produced; the text is echoed literally (`src/utils/variables.rs:1081-1090`) |
-| `<a<b>` | `has_unmatched_angle_bracket` is `true` (`src/utils/variables.rs:1043`) |
-| `<a<b>>` | balanced — `false` (`src/utils/variables.rs:1031`) |
-| `\<literal\>` | fully escaped — `false` (`src/utils/variables.rs:1272`) |
+| `echo <unclosed` | No variable is produced; the text is echoed literally (`src/utils/variables.rs:1071-1080`) |
+| `<a<b>` | `has_unmatched_angle_bracket` is `true` (`src/utils/variables.rs:521`) |
+| `<a<b>>` | balanced — `false` (`src/utils/variables.rs:1021`) |
+| `\<literal\>` | fully escaped — `false` (`src/utils/variables.rs:1262`) |
 
 ### Backslash runs
 
@@ -377,12 +377,12 @@ An odd number of backslashes before `<` escapes it; an even number does not.
 | File | Role |
 |------|------|
 | `src/utils/variables.rs` | The whole grammar: parsing, expansion, escape stripping, diagnostics |
-| `src/commands/mod.rs:316-335` | `expand_snippet_command` — parse → prompt → expand (interactive path) |
-| `src/commands/get_cmd.rs:427-…` | `expand_without_prompt` — the non-interactive `--var` path (does **not** use `expand_command`, but applies the same single-pass rule) |
+| `src/commands/mod.rs:403-422` | `expand_snippet_command` — parse → prompt → expand (interactive path) |
+| `src/commands/get_cmd.rs:438-…` | `expand_without_prompt` — the non-interactive `--var` path (does **not** use `expand_command`, but applies the same single-pass rule) |
 | `src/ui/variables.rs:78` | `prompt_variables` — the TUI prompt dialog |
-| `src/ui/mod.rs:489-513`, `:1639` | Preview rendering and the visual-range multi-select copy |
-| `src/commands/import_cmd.rs:216-222` | Detects snippets that contain variables on import |
-| `src/commands/doctor_cmd.rs:309-315` | Reports snippets that contain variables |
+| `src/ui/mod.rs:488-514`, `:1716-1723` | Preview rendering and the visual-range multi-select copy |
+| `src/commands/import_cmd.rs:206-212` | Detects snippets that contain variables on import |
+| `src/commands/doctor_cmd.rs:301-304` | Reports snippets that contain variables |
 
 ## Invariants
 
@@ -403,13 +403,13 @@ An odd number of backslashes before `<` escapes it; an even number does not.
 
 - **`expand_command` and `strip_escape_sequences` differ on unknown escapes.**
   At the top level `expand_command` special-cases only `\<`
-  (`src/utils/variables.rs:666-670`); a backslash before any other character
+  (`src/utils/variables.rs:656-660`); a backslash before any other character
   is **dropped**, so `expand_command(r"echo \n", &[])` yields `echo n`, while
   `strip_escape_sequences(r"echo \n")` yields `echo \n`. The two agree on
   angle brackets and on `\\`. If a command relies on an unknown escape
   surviving expansion, that behaviour is not shared.
 - **`expand_command` is not the non-interactive path.** `snp get` uses its own
-  `expand_without_prompt` (`src/commands/get_cmd.rs:427-…`), which leaves an
+  `expand_without_prompt` (`src/commands/get_cmd.rs:438-…`), which leaves an
   unassigned `Required` variable **untouched** rather than substituting the
   bare name. Both paths resolve every token against the **original** command
   in a single left-to-right pass, so text produced by one substitution is
@@ -427,4 +427,4 @@ An odd number of backslashes before `<` escapes it; an even number does not.
   `extract_choices` does not support nesting and splits on the first matching
   `_|` (`src/utils/variables.rs:113-116`).
 - **`VariableAssignments` rejects conflicting values.** `--var a=1 --var a=2`
-  is an error, not a last-wins rule (`src/utils/variables.rs:599-608`).
+  is an error, not a last-wins rule (`src/utils/variables.rs:589-598`).

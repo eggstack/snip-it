@@ -52,7 +52,7 @@ struct RankedSnippet {
 ```
 
 `SnippetSort` is `clap::ValueEnum` (kebab-case), `#[non_exhaustive]`
-(`src/sort.rs:36,39`), `Copy`, and `Default = Relevance`.
+(`src/sort.rs:26`), `Copy`, and `Default = Relevance`.
 
 ### What each mode orders by
 
@@ -65,7 +65,7 @@ struct RankedSnippet {
 | `Description` | lowercased `description` | — | **ascending** | ASCII lowercase, so `A`–`Z` |
 | `Command` | lowercased `command` | — | **ascending** | ASCII lowercase |
 
-Implementation: `src/sort.rs:160-197`.
+Implementation: `src/sort.rs:160-188`.
 
 `desc_lower` is skipped entirely under `Relevance` and `cmd_lower` is
 computed only for `Command` (`src/sort.rs:132-134`), so timestamp and usage
@@ -73,7 +73,7 @@ orderings pay no string-allocation cost.
 
 ---
 
-## Key function — `src/sort.rs:116-231`
+## Key function — `src/sort.rs:116-221`
 
 ```rust
 pub fn rank_snippets(
@@ -90,23 +90,23 @@ original `snippets` slice is never reordered or mutated.
 
 ### The tie-break chain
 
-The comparator (`src/sort.rs:150-228`) applies, in this order:
+The comparator (`src/sort.rs:150-218`) applies, in this order:
 
 | Level | Key | Direction | Source |
 |---|---|---|---|
 | 1 | `favorite` | `true` before `false` | `:153-158` |
-| 2 | primary key (the `SnippetSort` variant) | per mode, see the table above | `:160-197` |
-| 3 | fuzzy score | descending; `Some` before `None` | `:199-211` — **skipped when the primary mode is `Relevance`** |
-| 4 | lowercased description | ascending | `:213-220` — **skipped when the primary mode is `Relevance`** |
+| 2 | primary key (the `SnippetSort` variant) | per mode, see the table above | `:160-188` |
+| 3 | fuzzy score | descending; `Some` before `None` | `:190-202` — **skipped when the primary mode is `Relevance`** |
+| 4 | lowercased description | ascending | `:204-211` — **skipped when the primary mode is `Relevance`** |
 | 5 | original index | ascending | `:222-227` |
 
 Two properties fall out of this shape:
 
 - **Favorites-first is orthogonal.** It is compared *before* the primary key
-  (`:153-158`, with `.reverse()` so `true` wins), so favorites form one
+  (`:156-161`, with `.reverse()` so `true` wins), so favorites form one
   contiguous block and the selected mode still orders *within* each block.
 - **`Relevance` short-circuits.** Levels 3 and 4 are explicitly skipped for
-  `Relevance` (`:201`, `:215`), so the `Relevance` order is exactly
+  `Relevance` (`:192`, `:206`), so the `Relevance` order is exactly
   *fuzzy score → original index*. That is why `Relevance` with no scores
   degenerates to plain file order.
 
@@ -127,9 +127,9 @@ and arrives through the `fuzzy_scores` map.
 
 | Caller | Score source | Passed as |
 |---|---|---|
-| `SnippetSelector::resolve` — `src/selector.rs:453-459` | `score_fuzzy_matches(&snippets.snippets, query, SearchFields::fuzzy_default())` (`src/selector.rs:440-441`) | `Some(&fuzzy_scores)` |
-| `snp list --filter` — `src/commands/list_cmd.rs:135` | inline `shared_fuzzy_matcher().fuzzy_match()` (`src/commands/list_cmd.rs:100`) | `filter.is_some().then_some(&fuzzy_scores)` (`src/commands/list_cmd.rs:138`) |
-| MCP `snippets_search` — `src/mcp/tools.rs:111` | inline `shared_fuzzy_matcher().fuzzy_match()` (`src/mcp/tools.rs:103`) | `Some(&scores)` |
+| `SnippetSelector::resolve` — `src/selector.rs:397-493` | `score_fuzzy_matches(&snippets.snippets, query, SearchFields::fuzzy_default())` (`src/selector.rs:117-119`) | `Some(&fuzzy_scores)` |
+| `snp list --filter` — `src/commands/list_cmd.rs:134` | inline `shared_fuzzy_matcher().fuzzy_match()` (`src/commands/list_cmd.rs:106-108`) | `filter.is_some().then_some(&fuzzy_scores)` (`src/commands/list_cmd.rs:137`) |
+| MCP `snippets_search` — `src/mcp/tools.rs:111` | inline `shared_fuzzy_matcher().fuzzy_match()` (`src/mcp/tools.rs:91`) | `Some(&scores)` |
 
 When the caller passes `None`, or the map has no entry for an index,
 `fuzzy_score` is `None` (`src/sort.rs:128`) and the snippet sorts after every
@@ -139,7 +139,7 @@ scored snippet under `Relevance`.
 index with an empty score map for an empty query (`src/selector.rs:198-205`).
 Under `Relevance` that means all scores are `None` → all equal → levels 3 and
 4 are skipped → level 5 (index ascending) decides. The selector's own filter
-(`src/selector.rs:463-467`) then keeps every candidate because an empty query
+(`src/selector.rs:459-463`) then keeps every candidate because an empty query
 matches everything.
 
 `fuzzy_scores` are also a **tie-break at level 3** for every non-`Relevance`
@@ -162,7 +162,7 @@ let u = usage.and_then(|u| u.get(idx)).cloned().unwrap_or_default();  // :127
 (`src/usage.rs:31-34`) — `use_count: 0`, `last_used_at: None`. There is no
 sentinel and no error: a never-used snippet simply sorts last under
 `LastUsed` (`None` after every `Some`, `src/sort.rs:174-182`) and ties at
-`use_count = 0` under `MostUsed` (`:183-194`).
+`use_count = 0` under `MostUsed` (`:178-185`).
 
 `UsageData` is produced by `UsageIndex::get_usage(id)`
 (`src/usage.rs:100-108`), which returns the same zeroed default when no
@@ -175,7 +175,7 @@ snippet ID — `src/usage.rs:11-16,41-54`) and loads **fail-open**
 
 Callers only build the usage slice when the mode needs it — `snp list`
 skips the file read and parse for every mode except `LastUsed` and
-`MostUsed` (`src/commands/list_cmd.rs:122-133`).
+`MostUsed` (`src/commands/list_cmd.rs:122-132`).
 
 The usage index itself — on-disk format, update policy, and who writes it —
 is documented in [usage.md](usage.md).
@@ -186,8 +186,8 @@ is documented in [usage.md](usage.md).
 
 | Caller | Line | Mode | `favorites_first` | Usage slice |
 |---|---|---|---|---|
-| `snp list` | `src/commands/list_cmd.rs:135` | `--sort` (default `Relevance`) | `--favorites-first` | only for `LastUsed` / `MostUsed` |
-| `SnippetSelector::resolve` (fuzzy path) | `src/selector.rs:453` | `Relevance` | `false` (via `..Default::default()`, `src/selector.rs:449-452`) | `None` |
+| `snp list` | `src/commands/list_cmd.rs:134` | `--sort` (default `Relevance`) | `--favorites-first` | only for `LastUsed` / `MostUsed` |
+| `SnippetSelector::resolve` (fuzzy path) | `src/selector.rs:470` | `Relevance` | `false` (via `..Default::default()`, `src/selector.rs:466-469`) | `None` |
 | MCP `snippets_search` | `src/mcp/tools.rs:101` | `Relevance` | `false` (explicit, `src/mcp/tools.rs:108`) | `None` |
 
 ---
@@ -195,7 +195,7 @@ is documented in [usage.md](usage.md).
 ## The TUI comparator
 
 `src/ui/mod.rs:173-291` — `sort_filtered_indices()` — is a **separate**
-implementation over `ui::state::SortMode` (`src/ui/state.rs:4-15`:
+implementation over `ui::state::SortMode` (`src/ui/state.rs:4-16`:
 `None`, `Newest`, `Oldest`, `AlphaAsc`, `AlphaDesc`, `LastUsed`, `MostUsed`,
 `Command`). It is *not* `rank_snippets`, and it differs in three ways a
 reviewer must know:
@@ -232,13 +232,13 @@ The TUI comparator short-circuits entirely when there is nothing to sort by:
 | Path | Role |
 |---|---|
 | `src/sort.rs` | `SnippetSort`, `SortOptions`, `rank_snippets`, the tie-break chain |
-| `src/sort.rs:116-231` | `rank_snippets` — projection, comparator, final index tie-break |
-| `src/sort.rs:233-1337` | 47 unit tests — every mode, favorites-first × usage, divergent metadata, relevance ties, determinism |
+| `src/sort.rs:116-221` | `rank_snippets` — projection, comparator, final index tie-break |
+| `src/sort.rs:223-1327` | 47 unit tests — every mode, favorites-first × usage, divergent metadata, relevance ties, determinism |
 | `src/usage.rs` | `UsageIndex` / `UsageData` — the persisted usage records the sort reads |
 | `src/usage.rs:31-34` | `UsageData` — `use_count` + `last_used_at`, `Default` = zeroed |
 | `src/usage.rs:100-108` | `get_usage()` — zeroed default for an unknown snippet ID |
 | `src/usage.rs:127-140` | `load_from()` — fail-open load with corrupt-file backup |
-| `src/commands/list_cmd.rs:122-138` | Builds the optional usage slice and passes the optional fuzzy scores |
+| `src/commands/list_cmd.rs:122-137` | Builds the optional usage slice and passes the optional fuzzy scores |
 | `src/selector.rs:447-459` | `Relevance` ranking inside the selector's fuzzy path |
 | `src/mcp/tools.rs:111-118` | `Relevance` ranking for MCP search (`favorites_first: false`) |
 | `src/ui/mod.rs:173-291` | The separate TUI comparator |
@@ -272,7 +272,7 @@ The TUI comparator short-circuits entirely when there is nothing to sort by:
   matching the code (`favorites` are compared first, `:153-158`). The
   docstring also states that the fuzzy level is skipped when the primary sort
   is already `Relevance` and that the description level is skipped for
-  `Relevance` — the code comments at `:201` and `:215` say the same.
+  `Relevance` — the code comments at `:192` and `:206` say the same.
 - `usage` is indexed by **snippet index**, not by position in `indices`.
   Passing a slice built in a different order silently mis-attributes usage.
 - `UsageData` for a missing record is `use_count: 0` / `last_used_at: None` —
@@ -294,4 +294,4 @@ The TUI comparator short-circuits entirely when there is nothing to sort by:
 - `SnippetSort` is `#[non_exhaustive]` — a `match` on it needs a wildcard
   arm.
 - `src/sort.rs` is ~230 lines of logic and ~1100 lines of tests; the test
-  module starts at `src/sort.rs:233`.
+  module starts at `src/sort.rs:223`.

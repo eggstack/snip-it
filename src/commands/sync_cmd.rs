@@ -280,7 +280,11 @@ pub fn run(options: SyncOptions, runtime: &tokio::runtime::Runtime) -> SnipResul
                 println!("  Snippets in library: {}", snippets.snippets.len());
                 for s in &snippets.snippets {
                     if !s.deleted {
-                        println!("  - {} ({})", s.description, &s.id[..8.min(s.id.len())]);
+                        println!(
+                            "  - {} ({})",
+                            s.description,
+                            s.id.chars().take(8).collect::<String>()
+                        );
                     }
                 }
                 return Ok(());
@@ -299,7 +303,7 @@ pub fn run(options: SyncOptions, runtime: &tokio::runtime::Runtime) -> SnipResul
             let effective_pull = options.pull_only
                 || (!options.push_only && sync_settings.sync_direction == SyncDirection::Pull);
             // Capture the observed pending generation BEFORE running sync so
-            // a mutation arriving during sync is preserved (Workstream D5).
+            // a mutation arriving during sync is preserved.
             let observed_generation = crate::auto_sync::observe_pending_generation();
             let sync_result = crate::sync_commands::run_sync(
                 &sync_settings,
@@ -309,7 +313,7 @@ pub fn run(options: SyncOptions, runtime: &tokio::runtime::Runtime) -> SnipResul
                 runtime,
             );
 
-            // Record durable status for foreground sync (Workstream H).
+            // Record durable status for foreground sync.
             // Status write is best-effort; failure must not prevent sync result
             // from propagating to the caller.
             let observed_gen = observed_generation.unwrap_or(0);
@@ -344,7 +348,7 @@ pub fn run(options: SyncOptions, runtime: &tokio::runtime::Runtime) -> SnipResul
             sync_result?;
 
             // Explicit sync succeeded: clear pending auto-sync to prevent
-            // duplicate delayed sync (Workstream D).
+            // duplicate delayed sync.
             crate::auto_sync::clear_pending_after_explicit_sync(
                 observed_generation,
                 sync_succeeded,

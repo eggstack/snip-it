@@ -32,7 +32,7 @@ pub struct StatusArgs {
 `StatusArgs` is the single source of truth for **both** spellings:
 `snp status` (`src/main.rs:195`) and `snp data status` (alias `s`,
 `src/main.rs:292-294`). Both dispatch through the single-path handler
-`handle_status` (`src/main.rs:465-468`), which calls
+`handle_status` (`src/main.rs:478-481`), which calls
 `status_cmd::run(args.json, args.sync_only)` and always returns
 `CliOutcome::Success`.
 
@@ -62,14 +62,14 @@ and does not change the JSON shape.
      `pending.state` is `Pending { generation, .. }` (`:49-53`).
    - `Last attempt: {class} at {local_dt}` — only when
      `attempt.last_attempt_at_unix_ms > 0`; an empty
-     `last_failure_class` renders as `unknown` (`:55-68`).
+     `last_failure_class` renders as `unknown` (`:59-72`).
    - `Next retry: {local_dt}` — only when
      `attempt.next_attempt_at_unix_ms` is in the **future**; a past
      timestamp is hidden because the retry is already eligible (`:70-84`).
-   - The action hint from `format_action` (`:86-88`).
+   - The action hint from `format_action` (`:111-127`).
    - `Logs: {log_dir}` (`:90`).
 
-### `format_sync_line` (`:101-115`)
+### `format_sync_line` (`:95-109`)
 
 Covers all eight `TopLevelSyncState` variants
 (`src/status_snapshot.rs:53-62`):
@@ -107,11 +107,11 @@ Every other variant renders no action line.
 | `generated_at_unix_ms` | `unix_now_ms()` |
 | `config_root` | `utils::config::get_config_dir()` |
 | `log_dir` | `logging::get_default_log_dir()` |
-| `local` | `capture_local_summary()` (`:541-568`) |
+| `local` | `capture_local_summary()` (`:552-579`) |
 | `sync.configuration` | `sync_configuration_state()` (`:201-215`) — `NotConfigured` / `Configured` / `ConfiguredAutoSyncDisabled` / `LoadFailed` |
 | `sync.top_level` | `derive_top_level(...)` from the pending view, execution view, attempt view, and configuration state |
 | `pending.state` | `pending_state_view(&state_dir)` (`:217-249`) — `None` / `Pending` / `Corrupt` / `Inaccessible` |
-| `attempt` | `attempt_from_status(...)` (`:160`, defined at `:512`) |
+| `attempt` | `attempt_from_status(...)` (`:523`, defined at `:523`) |
 | `execution.execution_lock` / `execution.worker_lock` | `execution_state_view(&state_dir)` — `ProcessStateView` (`Idle` / `Live` / `DeadStale` / `Malformed` / `Inaccessible`) |
 | `diagnostics` | `collect_diagnostics(&snapshot)` (`:197`) |
 
@@ -128,11 +128,11 @@ write to disk:
 
 | Side effect | Trigger | Site |
 |-------------|---------|------|
-| `libraries.toml.corrupt` | `libraries.toml` exists but does not parse — the file is copied to a backup and the constructor returns an error | `src/library/manager.rs:62` (reached via `LibraryManager::new()` in `capture_local_summary`, `src/status_snapshot.rs:542`) |
-| `<library>.toml.corrupt.bak` | A library file fails to parse — `load_library` copies it to `<name>.toml.corrupt.bak` before returning the parse error | `src/library/persistence.rs:216` (reached via `count_snippets`, `src/status_snapshot.rs:576`) |
-| `sync.toml.corrupt.bak` | `sync.toml` fails its CRC32 integrity check — the file is copied to a backup and the settings are reset to defaults | `src/config/sync_settings.rs:515-540` (reached via `load_sync_settings` in `sync_configuration_state`, `src/status_snapshot.rs:202`) |
+| `libraries.toml.corrupt` | `libraries.toml` exists but does not parse — the file is copied to a backup and the constructor returns an error | `src/library/manager.rs:61` (reached via `LibraryManager::new()` in `capture_local_summary`, `src/status_snapshot.rs:552`) |
+| `<library>.toml.corrupt.bak` | A library file fails to parse — `load_library` copies it to `<name>.toml.corrupt.bak` before returning the parse error | `src/library/persistence.rs:215` (reached via `count_snippets`, `src/status_snapshot.rs:581`) |
+| `sync.toml.corrupt.bak` | `sync.toml` fails its CRC32 integrity check — the file is copied to a backup and the settings are reset to defaults | `src/config/sync_settings.rs:655-703` (reached via `load_sync_settings` in `sync_configuration_state`, `src/status_snapshot.rs:201`) |
 | `sync.toml` rewrite + keychain write | A plaintext API key is migrated to the OS keychain, and the `@keychain` marker is written back to `sync.toml` | `src/config/sync_settings.rs:353-391`, `:546-550` |
-| Config-directory migration | The legacy macOS config directory is moved into the XDG location | `src/library/manager.rs:45` → `src/utils/config.rs:166-206` |
+| Config-directory migration | The legacy macOS config directory is moved into the XDG location | `src/library/manager.rs:44` → `src/utils/config.rs:165-204` |
 
 The corrupt-file backups are **best-effort diagnostics**: the original
 files are left in place, and the command still exits 0. But a
@@ -145,7 +145,7 @@ local census while the real index is on disk next to a
 **No transaction gate** (`gate_mutation_on_interrupted_transactions`) is
 called, and no execution lock is acquired. `snp status` is classified as
 `StartupRecoveryPolicy::SuppressReadOnly` with
-`StartupServices::Minimal` (`src/main.rs:927-942`) — no file logging, and
+`StartupServices::Minimal` (`src/main.rs:965-982`) — no file logging, and
 pending auto-sync is not rescheduled before the command runs.
 
 ## Tokio runtime
@@ -182,10 +182,10 @@ Corrupt state is a *displayed condition*, not a failure of this command.
 | `src/auto_sync/status.rs` | `read_status_typed`, `AutoSyncStatus`, `status_path` |
 | `src/auto_sync/pending.rs` | `read_state_from_dir` — the pending marker read |
 | `src/auto_sync/execution_lock.rs`, `src/auto_sync/lock.rs` | Execution- and worker-lock liveness |
-| `src/library/manager.rs:43-94` | `LibraryManager::new` — migration + fail-closed index load |
-| `src/library/persistence.rs:216` | `load_library` corrupt backup |
-| `src/config/sync_settings.rs:506-561` | `load_sync_settings` — integrity check, corrupt backup, keychain migration |
-| `src/main.rs:465-468` | `handle_status` — the shared single-path handler |
+| `src/library/manager.rs:43-93` | `LibraryManager::new` — migration + fail-closed index load |
+| `src/library/persistence.rs:215` | `load_library` corrupt backup |
+| `src/config/sync_settings.rs:655-703` | `load_sync_settings` — integrity check, corrupt backup, keychain migration |
+| `src/main.rs:478-481` | `handle_status` — the shared single-path handler |
 
 ## Invariants
 

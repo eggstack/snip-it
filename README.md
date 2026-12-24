@@ -15,9 +15,9 @@ Inspired by [pet](https://github.com/knqyf263/pet) and its simple, editable
 snippet format, snip-it adds libraries, richer TUI navigation, shell
 integration, themes, and optional self-hosted encrypted sync.
 
-> Commands chosen with `snp run` are executed through your shell exactly as
-> stored after variable expansion. Snip-it is a snippet manager, not a sandbox or
-> secrets manager. Only save and run commands you trust.
+> Commands you run are executed through your shell exactly as stored after
+> variable expansion. Snip-it is a snippet manager, not a sandbox or secrets
+> manager. Only save and run commands you trust.
 
 ## Install
 
@@ -68,14 +68,15 @@ Push a branch: git push origin <branch=main>
 Tags: git, release
 ```
 
-**Use it.** All three open the same fuzzy-search TUI: `run` executes the
-snippet through your shell, `clip` copies it to the clipboard, `search`
-inspects it.
+**Use it.** All three open the same fuzzy-search TUI: **run** executes the
+snippet through your shell, **clip** copies it to the clipboard, **search**
+inspects it. Typing `snp` on its own is a run, and it is the shortest way to
+run a snippet.
 
 ```bash
-snp run
-snp clip
-snp search
+snp          # run
+snp clip     # clip
+snp search   # search
 ```
 
 Variables are prompted for at use time and come in three forms:
@@ -131,22 +132,27 @@ when nothing matches and **5** when a query matches more than one snippet
 [docs/COMMANDS.md](docs/COMMANDS.md) lists every command. The ones worth
 knowing before you start:
 
-| Feature | Command | Detail |
-|---------|---------|--------|
-| Keep snippets in separate libraries | `snp library create work` | [user guide](docs/USER_GUIDE.md#libraries) |
-| Print a snippet without running it | `snp select` | [command overview](docs/COMMANDS.md) |
-| Set favorites and folders without a TUI | `snp organize --id <id> --favorite` | [user guide](docs/USER_GUIDE.md#scripting-with-snp-organize) |
-| Delete a snippet without a TUI | `snp delete --query 'push a branch'` | [user guide](docs/USER_GUIDE.md#scripting-with-snp-delete) |
-| Import from [pet](https://github.com/knqyf263/pet) | `snp import pet <file> --dry-run` | [docs/PET_COMPATIBILITY.md](docs/PET_COMPATIBILITY.md) |
-| Shell integration for bash, zsh, fish | `snp shell init bash` | [user guide](docs/USER_GUIDE.md#shell-integration) |
-| Shell completions | `snp completions bash` | [user guide](docs/USER_GUIDE.md#shell-completions) |
-| Coding agents (MCP) | `snp mcp instructions claude` | [docs/MCP.md](docs/MCP.md) |
-| Premade snippet libraries | `snp premade list` | [user guide](docs/USER_GUIDE.md#premade-libraries) |
-| Self-hosted encrypted sync | `snp register --server <url>` then `snp sync run` | [snip-sync/README.md](snip-sync/README.md) |
-| Auto-sync after local edits | `snp sync config --auto-sync on` | [user guide](docs/USER_GUIDE.md#auto-sync) |
-| Scheduled sync via cron | `snp cron` | [user guide](docs/USER_GUIDE.md#automation) |
-| Themes | press `e` in the TUI, or edit `themes.toml` | [user guide](docs/USER_GUIDE.md#themes) |
-| Diagnostics | `snp doctor --library <name>` | [user guide](docs/USER_GUIDE.md#troubleshooting-and-recovery) |
+Most commands also answer to a short form, so `snp l` is faster to type than
+`snp list`. The **Short** column shows the abbreviation; `snp --help` does not
+list them.
+
+| Feature | Command | Short | Detail |
+|---------|---------|-------|--------|
+| Run a snippet | `snp` | — | [command overview](docs/COMMANDS.md) |
+| Keep snippets in separate libraries | `snp library create work` | `snp lib c work` | [user guide](docs/USER_GUIDE.md#libraries) |
+| Print a snippet without running it | `snp select` | `snp sel` | [command overview](docs/COMMANDS.md) |
+| Set favorites and folders without a TUI | `snp organize --id <id> --favorite` | `snp o --id <id> --favorite` | [user guide](docs/USER_GUIDE.md#scripting-with-snp-organize) |
+| Delete a snippet without a TUI | `snp delete --query 'push a branch'` | — | [user guide](docs/USER_GUIDE.md#scripting-with-snp-delete) |
+| Import from [pet](https://github.com/knqyf263/pet) | `snp import pet <file> --dry-run` | `snp i p <file> --dry-run` | [docs/PET_COMPATIBILITY.md](docs/PET_COMPATIBILITY.md) |
+| Shell integration for bash, zsh, fish | `snp shell init bash` | `snp shell i bash` | [user guide](docs/USER_GUIDE.md#shell-integration) |
+| Shell completions | `snp completions bash` | `snp g bash` | [user guide](docs/USER_GUIDE.md#shell-completions) |
+| Coding agents (MCP) | `snp mcp instructions claude` | — | [docs/MCP.md](docs/MCP.md) |
+| Premade snippet libraries | `snp premade list` | `snp p l` | [user guide](docs/USER_GUIDE.md#premade-libraries) |
+| Self-hosted encrypted sync | `snp register --server <url>` then `snp sync run` | `snp reg --server <url>` then `snp y s` | [snip-sync/README.md](snip-sync/README.md) |
+| Auto-sync after local edits | `snp sync config --auto-sync on` | `snp y c --auto-sync on` | [user guide](docs/USER_GUIDE.md#auto-sync) |
+| Scheduled sync via cron | `snp cron` | `snp cr` | [user guide](docs/USER_GUIDE.md#automation) |
+| Themes | press `e` in the TUI, or edit `themes.toml` | — | [user guide](docs/USER_GUIDE.md#themes) |
+| Diagnostics | `snp doctor --library <name>` | — | [user guide](docs/USER_GUIDE.md#troubleshooting-and-recovery) |
 
 Sync encrypts snippet content (description, command, tags) with AES-256-GCM
 before sending it, and the server stores only ciphertext for that content. Sync

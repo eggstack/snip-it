@@ -33,10 +33,10 @@ scripts and CI, where the TUI is unavailable (see the tty guard in
 | `--resolution` | `ResolutionPolicy` | `Unique` | Multi-match policy (`unique`/`first`/`all`) |
 | `--var KEY=VALUE` | `Option<Vec<String>>` | – | Repeatable explicit assignments |
 
-At least one of the four selectors is required (`get_cmd.rs:119-124`).
+At least one of the four selectors is required (`get_cmd.rs:118-123`).
 
 `GetField` is a `clap::ValueEnum` with `kebab-case` renames
-(`get_cmd.rs:53-64`). `GetJsonOutput` (`get_cmd.rs:68`) is
+(`get_cmd.rs:68-77`). `GetJsonOutput` (`get_cmd.rs:68`) is
 `{schema, id, description, command, expanded, tags, library, library_id}`
 with `schema: 1`.
 
@@ -47,23 +47,23 @@ with `schema: 1`.
 1. Parse `--var` pairs into `VariableAssignments` (repeatable;
    `get_cmd.rs:109-117`). A malformed pair is an error.
 2. Validate selector presence and conflicting output modes (four
-   explicit guards, `get_cmd.rs:119-144`).
+   explicit guards, `get_cmd.rs:118-142`).
 3. Build the selector via `exact_selector(library, None, None, None)`
-   (`get_cmd.rs:149`) — the single home for the `"all"` mapping and the
-   case-sensitivity rules — apply `resolution` (`get_cmd.rs:151`), then
+   (`get_cmd.rs:147`) — the single home for the `"all"` mapping and the
+   case-sensitivity rules — apply `resolution` (`get_cmd.rs:149`), then
    re-apply the chosen targeting field with
    `with_id` / `with_description_exact` / `with_command_exact` / `with_query`
-   (`get_cmd.rs:154-165`).
-4. `resolve_selector_readonly(&selector)` (`get_cmd.rs:168`) → `NotFound →
+   (`get_cmd.rs:152-163`).
+4. `resolve_selector_readonly(&selector)` (`get_cmd.rs:166`) → `NotFound →
    NotFound`; `Ambiguous(ids)` → stderr list + `Ambiguous` (JSON mode stays
    silent); `One(m)` / `Many` → `output_match` each, then `Success`
-   (`get_cmd.rs:170-212`).
-5. `output_match` (`get_cmd.rs:236`): JSON → `GetJsonOutput` with
+   (`get_cmd.rs:168-210`).
+5. `output_match` (`get_cmd.rs:234`): JSON → `GetJsonOutput` with
    `expanded` populated only when the command has variables
-   (`get_cmd.rs:215-234`); field/raw/expanded/default per the mode table
-   (`get_cmd.rs:256-276`). `raw` and `field` write bytes with no trailing
-   newline (`get_cmd.rs:279-286`); others `println!` (`get_cmd.rs:288`).
-6. `expand_without_prompt` (`get_cmd.rs:442`): explicit assignments win,
+   (`get_cmd.rs:213-232`); field/raw/expanded/default per the mode table
+   (`get_cmd.rs:254-273`). `raw` and `field` write bytes with no trailing
+   newline (`get_cmd.rs:276-282`); others `println!` (`get_cmd.rs:284`).
+6. `expand_without_prompt` (`get_cmd.rs:438`): explicit assignments win,
    then `<name=default>` defaults and choice fallbacks; unassigned required
    `<name>` tokens stay verbatim (never a bare-name substitution). The
    expansion is a **single left-to-right pass over the original command**:
@@ -74,17 +74,17 @@ with `schema: 1`.
 
 ## Read-only guarantee
 
-`resolve_selector_readonly` (`src/selector.rs:678`) consumes
-`library::readonly_library_sources` (`src/selector.rs:684`), which performs
+`resolve_selector_readonly` (`src/selector.rs:674`) consumes
+`library::readonly_library_sources` (`src/selector.rs:680`), which performs
 no migration and creates no files or directories. It never calls
 `ensure_library_mode()` — contrast `resolve_selector`
-(`src/selector.rs:736`), which does (`src/selector.rs:738`) and is used
+(`src/selector.rs:732`), which does (`src/selector.rs:734`) and is used
 only by the exact-selector `run`/`clip`/`edit` paths.
 
 `get` never calls `gate_mutation_on_interrupted_transactions()`; it takes
 no lock and never saves.
 
-`src/main.rs:950` classifies `Commands::Get(_)` under
+`src/main.rs:973` classifies `Commands::Get(_)` under
 `StartupRecoveryPolicy::SuppressReadOnly` + `StartupServices::Minimal`, so
 startup recovery is suppressed and no network service is started.
 
@@ -92,24 +92,24 @@ startup recovery is suppressed and no network service is started.
 
 `--library all` is supported by `get`. The literal `"all"` is mapped by
 `LibraryScope::from_filter_arg` (`src/selector.rs:65`) inside
-`exact_selector` (`src/selector.rs:641`) — the keyword owner for the
+`exact_selector` (`src/selector.rs:630`) — the keyword owner for the
 selector paths — and `resolve_selector_readonly` then hands the same
 literal to `readonly_library_sources`
-(`src/library/manager.rs:295-336`), so it means the same thing as on
+(`src/library/manager.rs:930`), so it means the same thing as on
 `snp list`, exact-mode `run`/`clip`/`edit`, and MCP.
 
 Resolution semantics of `resolve_selector_readonly`
-(`src/selector.rs:678-729`):
+(`src/selector.rs:674-725`):
 
 | `--library` | Result |
 |-------------|--------|
-| absent (`Primary`) | primary library; if no visible source, `runtime_error("No primary library")` (`src/selector.rs:689-692`) |
-| `all` (`AllLibraries`) | every visible library; with none visible → `NotFound` (`src/selector.rs:694`) |
-| a name (`Named`) | that named library; unknown name → `library_not_found`; no visible libraries → `NotFound` (`src/selector.rs:698`) |
+| absent (`Primary`) | primary library; if no visible source, `runtime_error("No primary library")` (`src/selector.rs:685-688`) |
+| `all` (`AllLibraries`) | every visible library; with none visible → `NotFound` (`src/selector.rs:690`) |
+| a name (`Named`) | that named library; unknown name → `library_not_found`; no visible libraries → `NotFound` (`src/selector.rs:694`) |
 
 With more than one source, matches are collected per library under
 `ResolutionPolicy::All` and then aggregated with the caller's real policy
-(`src/selector.rs:709-728`).
+(`src/selector.rs:705-724`).
 
 A library actually *named* `all` can no longer be created:
 `validate_library_name` rejects the reserved name
@@ -132,10 +132,10 @@ A library actually *named* `all` can no longer be created:
   matching — unlike `snp list --search-output` and MCP `search_output:
   true`, which opt `SearchFields::with_output()` in. `get` is hard-wired to
   `SearchFields::fuzzy_default()` (description + command + tags) at
-  `src/selector.rs:462`.
+  `src/selector.rs:458`.
 - **Cross-library order is library → description → id.** With
   `--library all`, `get` resolves per library and then aggregates through
-  `selector::finish_aggregate` (`src/selector.rs:591-626`), so the result is
+  `selector::finish_aggregate` (`src/selector.rs:587-622`), so the result is
   ordered by library name, then description, then snippet ID — the *selector
   family* order. `snp list --library all --filter` uses the other order
   family (global relevance over the merged set) by design; within a single
@@ -157,8 +157,8 @@ None. No `notify_mutation`, no runtime, no explicit sync.
   (`CliOutcome`, `src/outcome.rs:18-42`).
 - Usage errors (no selector, conflicting modes, bad `--var`) →
   `runtime_error` (exit 1/2 family).
-- JSON serialization failure → `runtime_error` (`get_cmd.rs:248-251`).
-- `src/main.rs:893-908` returns the `CliOutcome` directly.
+- JSON serialization failure → `runtime_error` (`get_cmd.rs:246-249`).
+- `src/main.rs:914-929` returns the `CliOutcome` directly.
 
 ## Key invariants
 
@@ -184,13 +184,13 @@ None. No `notify_mutation`, no runtime, no explicit sync.
 ## Gotchas
 
 - The ambiguity list is suppressed in `--json` mode
-  (`get_cmd.rs:173`), so a JSON consumer sees `Ambiguous` only through the
+  (`get_cmd.rs:171`), so a JSON consumer sees `Ambiguous` only through the
   exit code, not the payload.
 - `--field` and `--raw` suppress the trailing newline; `--json` and
   `--expanded` do not. Scripts that compare bytes must pick the right mode.
 - `--expanded` and `--json` both expand with the *non-interactive*
-  `expand_without_prompt` routine (`get_cmd.rs:442`), never
-  `expand_command` (the interactive path in `src/utils/variables.rs:661`);
+  `expand_without_prompt` routine (`get_cmd.rs:438`), never
+  `expand_command` (the interactive path in `src/utils/variables.rs:638`);
   required variables with no assignment stay verbatim in the `--expanded`
   output but would prompt in the interactive path.
 - `--query ""` is **"no filter"**, not "match nothing" — it returns every
@@ -211,12 +211,12 @@ None. No `notify_mutation`, no runtime, no explicit sync.
 - `src/library/manager.rs` — `readonly_library_sources`, the read-only
   scope resolver.
 - `src/outcome.rs` — `CliOutcome` and the exit-code table.
-- `src/main.rs` — dispatch (`src/main.rs:893-908`).
+- `src/main.rs` — dispatch (`src/main.rs:914-929`).
 
 ## File / line references
 
 - `GetArgs`: `src/commands/get_cmd.rs:16`; `GetField`: `:55`
-- `GetJsonOutput`: `:68`; `run`: `:96`; `output_match`: `:236`
-- `expand_without_prompt`: `:442`; tests: `:498-627`
-- Selector: `src/selector.rs` (`exact_selector` `:634`,
-  `resolve_selector_readonly` `:678`)
+- `GetJsonOutput`: `:68`; `run`: `:96`; `output_match`: `:234`
+- `expand_without_prompt`: `:438`; tests: `:438-492`
+- Selector: `src/selector.rs` (`exact_selector` `:630`,
+  `resolve_selector_readonly` `:674`)

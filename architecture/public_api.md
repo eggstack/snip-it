@@ -29,7 +29,7 @@ comments in the file.
 
 ### Tier 1 — Supported public API (stable)
 
-Declared at `src/lib.rs:26-30`, re-exported at `src/lib.rs:72-80`.
+Declared at `src/lib.rs:26-30`, re-exported at `src/lib.rs:80-90`.
 
 ```rust
 pub mod config;
@@ -48,7 +48,7 @@ pub use utils::atomic::{
 |---|---|---|
 | `SnipError`, `SnipResult` | `src/error.rs` | The crate's single error type; every fallible API returns it |
 | `LibraryConfig`, `LibraryMeta`, `Snippet`, `Snippets` | `src/library/model.rs` | The domain data model, re-exported out of the `pub(crate) mod library` |
-| `load_library`, `save_library` | `src/library/persistence.rs:199`, `:217` | Read/write one library TOML file by path |
+| `load_library`, `save_library` | `src/library/persistence.rs:198`, `:257` | Read/write one library TOML file by path |
 | `AtomicWriteOptions`, `AtomicWriteReport`, `Durability`, `atomic_replace`, `write_private_atomic` | `src/utils/atomic.rs` | The durability-preserving write primitives |
 
 `pub mod config`, `pub mod error`, `pub mod outcome`, and `pub mod sort` are
@@ -59,7 +59,7 @@ the four stable modules:
 | `config` | `SyncSettings`, `AutoSyncFailureMode`, `SyncDirection`, `DEFAULT_SERVER_URL`, `AUTO_SYNC_DEBOUNCE_MAX`, … (`src/config/sync_settings.rs:24-132`) |
 | `error` | `SnipError`, `SnipResult`, `SyncFailureKind` (`src/error.rs`) |
 | `outcome` | `CliOutcome`, `exit_code::*`, `OutputContext`, `ColorPolicy`, `OutputMode` (`src/outcome.rs`) |
-| `sort` | `SnippetSort`, `SortOptions`, `rank_snippets` (`src/sort.rs:40-54`, `:116-122`) |
+| `sort` | `SnippetSort`, `SortOptions`, `rank_snippets` (`src/sort.rs:116-221`, `:116-221`) |
 
 **Stable means:** the item stays `pub`, keeps its name and signature, and
 its variants are not removed. `#[non_exhaustive]` on `SnipError`,
@@ -68,12 +68,12 @@ lets *new* variants be added without breaking downstream matchers.
 
 ### Tier 2 — `#[doc(hidden)] pub` (implementation-only)
 
-Declared at `src/lib.rs:32-51` and `src/lib.rs:67-69`.
+Declared at `src/lib.rs:32-51` and `src/lib.rs:64-68`.
 
 | Module | Role | Why it is `pub` |
 |---|---|---|
 | `auto_sync` | Detached debounce worker, pending marker, policy | The binary spawns the worker; integration tests drive pending-state scenarios |
-| `commands` | CLI command implementations (`src/commands/mod.rs:8-32`) | One module per subcommand plus shared helpers (`backup_archive`, `doctor_report`, `pet_analysis`); the binary calls every handler |
+| `commands` | CLI command implementations (`src/commands/mod.rs:8-34`) | One module per subcommand plus shared helpers (`backup_archive`, `doctor_report`, `pet_analysis`); the binary calls every handler |
 | `logging` | File logging + audit log | The binary initializes logging at startup |
 | `mcp` | Local read-only MCP adapter | The `snp mcp serve` subcommand and MCP integration tests |
 | `process_file_lock` | Kernel-backed cross-process lock | Used by the auto-sync lock and the server singleton |
@@ -81,15 +81,15 @@ Declared at `src/lib.rs:32-51` and `src/lib.rs:67-69`.
 | `sync` | gRPC client (`SyncClient`) | Sync integration tests need a real client |
 | `ui` | Ratatui TUI | The binary renders the selector |
 | `usage` | Local-only usage index | Sort modes and `run`/`clip` writers |
-| `transaction` | Journal + rollback | `pub(crate)` by default; becomes `pub` **only** under the `test-support` feature (`src/lib.rs:65-69`) |
+| `transaction` | Journal + rollback | `pub(crate)` by default; becomes `pub` **only** under the `test-support` feature (`src/lib.rs:64-68`) |
 
 Root-level TUI glue types are also `#[doc(hidden)]`:
 
 | Type | Role |
 |---|---|
-| `SnippetData` (`src/lib.rs:104-111`) | Parallel vectors for TUI display |
-| `ProcessResult` (`src/lib.rs:117-131`) | Per-snippet loop control inside the selection callback |
-| `SelectionOutcome` (`src/lib.rs:147-157`) | Raw TUI selection result |
+| `SnippetData` (`src/lib.rs:118-125`) | Parallel vectors for TUI display |
+| `ProcessResult` (`src/lib.rs:131-145`) | Per-snippet loop control inside the selection callback |
+| `SelectionOutcome` (`src/lib.rs:161-171`) | Raw TUI selection result |
 
 **`#[doc(hidden)]` means:** the item is `pub` so the binary and integration
 tests can reach it, but it is **not** part of the supported external API and
@@ -108,7 +108,7 @@ Declared at `src/lib.rs:53-70`.
 
 `library` is internal, yet its data types (`Snippet`, `Snippets`,
 `LibraryConfig`, `LibraryMeta`) and its `load_library` / `save_library`
-functions are re-exported at the root (`src/lib.rs:81`) — the module is
+functions are re-exported at the root (`src/lib.rs:85`) — the module is
 private, the *types* are supported.
 
 ## The enforced contract
@@ -135,7 +135,7 @@ What it proves (`tests/public_api_smoke.rs:20-92`):
 |---|---|
 | `supported_root_types_roundtrip_through_toml` | `Snippet` / `Snippets` / `LibraryConfig` / `LibraryMeta` still resolve and round-trip; the serialized form still contains `[[snippets]]` — the serde renames and aliases have not drifted (`:21-47`) |
 | `supported_load_library_reads_isolated_file` | `load_library(&Path)` reads a library file from an arbitrary path, in a `TempDir` — no config-dir or keychain access (`:49-61`) |
-| `supported_config_sort_outcome_error_types_resolve` | `SyncSettings::default()` matches the documented constants; `rank_snippets` works with `None` usage; `CliOutcome::exit_code()` agrees with `exit_code::*`; `SnipError::runtime_error` is constructible; `AtomicWriteOptions::for_durability(Durability::…)` is constructible (`:63-92`) |
+| `supported_config_sort_outcome_error_types_resolve` | `SyncSettings::default()` matches the documented constants; `rank_snippets` works with `None` usage; `CliOutcome::exit_code()` agrees with `exit_code::*`; `SnipError::runtime_error` is constructible; `AtomicWriteOptions::for_durability(Durability::…)` is constructible (`:64-91`) |
 
 The test asserts **exact counts**, not `>= 1` — a shape change is a failure,
 not a warning.
@@ -161,37 +161,37 @@ is why they are called out explicitly in `AGENTS.md`.
 
 | Re-export | Line | Affects |
 |---|---|---|
-| `run_snippet_selection` | `src/commands/mod.rs:399` | `run`, `clip`, `search`, `select` — all four TUI commands call it (`src/commands/run_cmd.rs:349`, `src/commands/clip_cmd.rs:107`, `src/commands/search_cmd.rs:58`, `src/commands/select_cmd.rs:85`) |
-| `run_snippet_selection_with_resolution` | `src/commands/mod.rs:433` | `pub(crate)` — `snp select` calls it with `LibraryResolution::ReadOnly`, so the read-only TUI command resolves the library without migrating a legacy checkout |
-| `load_snippets` | `src/commands/mod.rs:199` | The shared TOML load path (`src/commands/list_cmd.rs:63`, `src/commands/new_cmd.rs:630`) |
-| `save_snippets` | `src/commands/mod.rs:248` | The shared TOML save path, including the mutation gate and local-data lock (`src/commands/new_cmd.rs:646`) |
-| `load_readonly_snippets` | `src/commands/mod.rs:169` | The **read-only** resolution path used by `snp list` (`src/commands/list_cmd.rs:71`) — never migrates or rewrites metadata |
-| `get_snippet_data` | `src/commands/mod.rs:285` | Builds the `SnippetData` parallel vectors for the TUI |
-| `expand_snippet_command` | `src/commands/mod.rs:316` | Variable expansion shared by `run` and `clip` |
+| `run_snippet_selection` | `src/commands/mod.rs:486` | `run`, `clip`, `search`, `select` — all four TUI commands call it (`src/commands/run_cmd.rs:348`, `src/commands/clip_cmd.rs:107`, `src/commands/search_cmd.rs:58`, `src/commands/select_cmd.rs:85`) |
+| `run_snippet_selection_with_resolution` | `src/commands/mod.rs:520` | `pub(crate)` — `snp select` calls it with `LibraryResolution::ReadOnly`, so the read-only TUI command resolves the library without migrating a legacy checkout |
+| `load_snippets` | `src/commands/mod.rs:201` | The shared TOML load path (`src/commands/list_cmd.rs:73`, `src/commands/new_cmd.rs:646-656`) |
+| `save_snippets` | `src/commands/mod.rs:299` | The shared TOML save path, including the mutation gate and local-data lock (`src/commands/new_cmd.rs:646-656`) |
+| `load_readonly_snippets` | `src/commands/mod.rs:171` | The **read-only** resolution path used by `snp list` (`src/commands/list_cmd.rs:73`) — never migrates or rewrites metadata |
+| `get_snippet_data` | `src/commands/mod.rs:372` | Builds the `SnippetData` parallel vectors for the TUI |
+| `expand_snippet_command` | `src/commands/mod.rs:403` | Variable expansion shared by `run` and `clip` |
 
 `run_snippet_selection` is the **single** TUI entry point: it resolves the
 library, loads the usage index, builds the one-shot usage map, calls
 `ui::select_snippet`, and optionally triggers a background sync
-(`src/commands/mod.rs:399-600`). It takes `Option<&tokio::runtime::Runtime>`
+(`src/commands/mod.rs:520-678`). It takes `Option<&tokio::runtime::Runtime>`
 and errors when `do_sync` is true but the runtime is `None`
-(`src/commands/mod.rs:456-464`).
+(`src/commands/mod.rs:543-552`).
 
 `load_readonly_snippets` is the read-only sibling of `load_snippets`. It
 calls `library::readonly_library_sources()`
-(`src/library/manager.rs:815-818`), which resolves the visible libraries
+(`src/library/manager.rs:930-933`), which resolves the visible libraries
 without creating library files or rewriting library metadata. Routing a
 read-only command through the mutating `get_library_path` would reintroduce
 recovery side effects — that is the reason the two functions are separate.
 
 > One caveat to the "no migration" claim: `readonly_library_sources()`
-> constructs a `LibraryManager` (`src/library/manager.rs:43-94`), and
+> constructs a `LibraryManager` (`src/library/manager.rs:43`), and
 > `LibraryManager::new()` calls `migrate_macos_config_dir()`
-> (`src/utils/config.rs:166-179`). On macOS with a legacy config directory
+> (`src/utils/config.rs:165-178`). On macOS with a legacy config directory
 > present, that migration **does** create directories and move files — so
 > "read-only" means "does not mutate the snippet library", not "never touches
 > the filesystem".
 
-> `src/mcp/tools.rs:234` defines its **own** local `load_snippets`. It is a
+> `src/mcp/tools.rs:224` defines its **own** local `load_snippets`. It is a
 > different function with a different signature (`Option<&str>` →
 > `Vec<LoadedSnippet>`) and is unrelated to `commands::load_snippets`.
 
@@ -199,7 +199,7 @@ recovery side effects — that is the reason the two functions are separate.
 
 | Re-export | Line | Affects |
 |---|---|---|
-| `select_snippet` + `SnippetListParams` | `src/ui/mod.rs:642`, `:499-513` | The only TUI entry point, called from exactly one place — `src/commands/mod.rs:506` |
+| `select_snippet` + `SnippetListParams` | `src/ui/mod.rs:642`, `:614-628` | The only TUI entry point, called from exactly one place — `src/commands/mod.rs:602` |
 | `get_theme` | `src/ui/mod.rs:16` | Theme resolution for every TUI render |
 | `prompt_variables` + `VariablePromptResult` | `src/ui/mod.rs:17` | Variable prompting inside the TUI |
 | `get_terminate` | `src/ui/mod.rs:62-64` | The shared SIGINT/SIGTERM flag, also used by `main.rs`'s Unix signal handler (`src/main.rs:61`) |
@@ -219,7 +219,7 @@ or `allow_delete` — lands on all four TUI commands simultaneously.
 | Is it a `pub` item inside a `pub(crate)` module (e.g. `library::model::Snippet`)? | It is reachable only through the root re-export; the module path itself is not supported |
 
 The crate's own comment states the intent
-(`src/lib.rs:74-76`): *"The library data types and atomic write utilities are
+(`src/lib.rs:82-84`): *"The library data types and atomic write utilities are
 the supported public surface; the rest is exposed for crate-boundary
 reasons."*
 
@@ -234,13 +234,13 @@ reasons."*
 ## Key Files
 
 
-- `src/lib.rs` — the whole contract: module tiers (`:26-70`), root re-exports (`:72-80`), hidden root types (`:99-158`)
+- `src/lib.rs` — the whole contract: module tiers (`:26-70`), root re-exports (`src/lib.rs:80-90`), hidden root types (`src/lib.rs:110-171`)
 - `src/library/mod.rs` — `pub(crate)` module whose public types are re-exported at the root
-- `src/utils/atomic.rs` — the atomic-write surface re-exported at the root (`Durability` `:24`, `AtomicWriteOptions` `:45`, `AtomicWriteReport` `:86`, `write_private_atomic` `:278`, `atomic_replace` `:350`)
-- `src/config/sync_settings.rs` — the supported `config` surface (`:24-132`, `:419-420`)
+- `src/utils/atomic.rs` — the atomic-write surface re-exported at the root (`Durability` `:23`, `AtomicWriteOptions` `:39`, `AtomicWriteReport` `:78`, `write_private_atomic` `:305`, `atomic_replace` `:376`)
+- `src/config/sync_settings.rs` — the supported `config` surface (`:24-132`, `src/config/sync_settings.rs:275`)
 - `src/sort.rs` — the supported `sort` surface (`:40-54`, `:116-122`)
-- `src/commands/mod.rs` — load-bearing re-exports (`:127`, `:157`, `:206`, `:243`, `:274`, `:338`)
-- `src/ui/mod.rs` — load-bearing TUI re-exports (`:16-17`, `:62`, `:499-513`, `:527`)
+- `src/commands/mod.rs` — the load-bearing command surface (`load_snippets` `:201`, `save_snippets` `:299`, `update_snippets` `:345`, `run_snippet_selection` `:486`)
+- `src/ui/mod.rs` — load-bearing TUI exports (`:16-17`, `:62`, `:614-628`, `:642`)
 - `tests/public_api_smoke.rs` — the executable Tier 1 contract
 - `tests/architecture.rs` — layer-boundary and transport-split guard
 - `docs/PUBLIC_API.md` — the exhaustive item-by-item inventory (not duplicated here)
@@ -265,12 +265,12 @@ reasons."*
 
 
 - **`transaction` flips visibility with a feature flag.** Without
-  `test-support` it is `pub(crate)` (`src/lib.rs:65-66`); with it, it becomes
-  `#[doc(hidden)] pub` (`src/lib.rs:67-69`). Code that must work in both
+  `test-support` it is `pub(crate)` (`src/lib.rs:64-68`); with it, it becomes
+  `#[doc(hidden)] pub` (`src/lib.rs:64-68`). Code that must work in both
   configurations cannot assume either.
 - **`pub mod library` does not exist.** The path is
   `snip_it::library::…` only through the root re-exports; the module itself
-  is `pub(crate)` (`src/lib.rs:57`).
+  is `pub(crate)` (`src/lib.rs:61`).
 - **`snip_it::proto` is `pub(crate)`.** Protocol types come from the
   separate `snip-proto` crate, not from `snip_it::proto`
   (`src/lib.rs:43`).

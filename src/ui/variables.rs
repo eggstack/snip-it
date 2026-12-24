@@ -365,16 +365,13 @@ fn prompt_variables_inner(vars: Vec<Variable>) -> io::Result<VariablePromptResul
                     }
                     PromptField::Choice { choices, selected: sel } => {
                         let area = var_areas[i];
-                        // Draw the block border
                         f.render_widget(var_block, area);
-                        // Render choices inside the block's inner area
                         let inner = ratatui::layout::Rect {
                             x: area.x + 1,
                             y: area.y + 1,
                             width: area.width.saturating_sub(2),
                             height: area.height.saturating_sub(2),
                         };
-                        // Show at most `inner.height` choices, centered on selected
                         let visible_count = inner.height as usize;
                         let total = choices.len();
                         let scroll = if total <= visible_count {

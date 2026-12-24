@@ -10,8 +10,8 @@ migration, and provides the `#[cfg(any(test, feature = "test-support"))]`-only
 `ScopedConfigDir` override that keeps unit tests out of the developer's real
 `~/.config/snp/`.
 
-**File**: `src/utils/config.rs` (303 lines, including the unit-test tail that
-starts at `src/utils/config.rs:234`).
+**File**: `src/utils/config.rs` (301 lines, including the unit-test tail that
+starts at `src/utils/config.rs:233`).
 
 **Not covered here:** sync settings and the `toml_cache` read cache (those
 live in `src/config/` — see [config.md](../config.md)), the library registry
@@ -48,7 +48,7 @@ falls back to the current directory (`src/utils/config.rs:74-79`), which
 yields **`./.config/snp`** — note the `.config` segment is still applied by
 the enclosing `.join(".config")` before the final `.join("snp")`.
 
-The function is deterministic across calls (`src/utils/config.rs:262-270`
+The function is deterministic across calls (`src/utils/config.rs:260-268`
 asserts it), which is what lets callers treat it as a cheap path builder.
 
 ### ensure_config_dir()
@@ -60,15 +60,15 @@ pub fn ensure_config_dir() -> std::io::Result<PathBuf>
 
 Creates the directory if missing and tightens permissions to `0o700` on Unix.
 Idempotent: calling it twice returns the same path and succeeds both times
-(`src/utils/config.rs:290-302`).
+(`src/utils/config.rs:288-300`).
 
 - If the directory already exists, its mode is checked and **tightened** to
-  `0o700` if any group or world bit is set (`src/utils/config.rs:94-105`).
+  `0o700` if any group or world bit is set (`src/utils/config.rs:94-104`).
 - If it does not exist, it is created and then set to `0o700`
-  (`src/utils/config.rs:106-113`).
+  (`src/utils/config.rs:105-112`).
 
 Call it once during startup before any I/O inside the config directory.
-Individual I/O helpers (logging init at `src/logging.rs:177`, library
+Individual I/O helpers (logging init at `src/logging.rs:176-178`, library
 creation, premade downloads, audit logging) also call it defensively in case
 the startup hook was skipped.
 
@@ -76,13 +76,13 @@ the startup hook was skipped.
 
 | Function | Lines | Returns |
 |----------|-------|---------|
-| `get_config_path(filename)` | `:212-214` | `get_config_dir().join(filename)` |
-| `get_snippets_path()` | `:216-218` | `<config>/snippets.toml` (legacy single-file library) |
-| `get_sync_config_path()` | `:220-222` | `<config>/sync.toml` |
-| `derive_sync_state_dir()` | `:227-232` | Parent directory of `get_sync_config_path()` |
+| `get_config_path(filename)` | `src/utils/config.rs:210-212` | `get_config_dir().join(filename)` |
+| `get_snippets_path()` | `src/utils/config.rs:214-216` | `<config>/snippets.toml` (legacy single-file library) |
+| `get_sync_config_path()` | `src/utils/config.rs:218-220` | `<config>/sync.toml` |
+| `derive_sync_state_dir()` | `src/utils/config.rs:225-230` | Parent directory of `get_sync_config_path()` |
 
 ```rust
-// src/utils/config.rs:227-232
+// src/utils/config.rs:225-230
 pub fn derive_sync_state_dir() -> PathBuf {
     get_sync_config_path()
         .parent()
@@ -94,7 +94,7 @@ pub fn derive_sync_state_dir() -> PathBuf {
 `derive_sync_state_dir()` is the canonical home for auto-sync state files
 (pending marker, worker lock, execution lock, status file). Because
 `get_sync_config_path()` is `<config>/sync.toml`, its parent **is** the config
-directory. `src/local_data.rs:398-400` builds the transaction directory on top
+directory. `src/local_data.rs:201-202` builds the transaction directory on top
 of it:
 
 ```rust
@@ -135,10 +135,10 @@ full directory layout.
 ## macOS Legacy Migration
 
 ```rust
-// src/utils/config.rs:123-134
+// src/utils/config.rs:122-133
 pub fn get_legacy_macos_config_dir() -> Option<PathBuf>
 
-// src/utils/config.rs:166-210
+// src/utils/config.rs:165-208
 pub fn migrate_macos_config_dir() -> std::io::Result<()>
 ```
 
@@ -146,9 +146,9 @@ The legacy location is `~/Library/Application Support/snp/` (obtained via
 `dirs::config_dir()`).
 
 `get_legacy_macos_config_dir()` returns `None` on every non-macOS platform
-(`src/utils/config.rs:124-126` — a runtime `cfg!` check, not a compile-time
+(`src/utils/config.rs:123-125` — a runtime `cfg!` check, not a compile-time
 `#[cfg]`). On macOS it returns the legacy path when it **exists and differs
-from** the canonical path (`src/utils/config.rs:127-133`).
+from** the canonical path (`src/utils/config.rs:126-132`).
 
 The "exists" test is deliberately independent of whether the new path already
 exists: returning the legacy path even when `~/.config/snp/` is populated lets
@@ -157,18 +157,18 @@ an **interrupted cross-device migration resume** on the next startup.
 `migrate_macos_config_dir()` moves every entry of the legacy directory into
 the canonical one:
 
-1. No legacy directory → no-op (`src/utils/config.rs:167-170`).
-2. `create_dir_all` the canonical directory (`src/utils/config.rs:179`).
-3. For each entry, try `rename` first (`src/utils/config.rs:185`).
+1. No legacy directory → no-op (`src/utils/config.rs:166-169`).
+2. `create_dir_all` the canonical directory (`src/utils/config.rs:178`).
+3. For each entry, try `rename` first (`src/utils/config.rs:184`).
 4. On `CrossesDevices` **or** when the destination already exists, fall back
    to `copy_recursively` + `sync_recursively`, then delete the source
-   (`src/utils/config.rs:187-195`). The helpers are at
-   `src/utils/config.rs:136-161`.
+   (`src/utils/config.rs:186-194`). The helpers are at
+   `src/utils/config.rs:135-160`.
 5. Any other error aborts the migration and is returned
-   (`src/utils/config.rs:196`).
-6. `sync_all` the canonical directory on Unix (`src/utils/config.rs:200-201`).
+   (`src/utils/config.rs:195`).
+6. `sync_all` the canonical directory on Unix (`src/utils/config.rs:199-200`).
 7. Remove the legacy directory if it is now empty
-   (`src/utils/config.rs:204-206`).
+   (`src/utils/config.rs:202-204`).
 
 Files are **moved**, not copied — the legacy directory is removed once empty.
 
@@ -210,10 +210,10 @@ thread**:
 
 - `ScopedConfigDir::new(dir)` installs `dir` and remembers the previous value
   (`src/utils/config.rs:44-48`).
-- `Drop` restores the previous value (`src/utils/config.rs:51-57`), including
+- `Drop` restores the previous value (`src/utils/config.rs:52-57`), including
   on an assertion panic, so a failing test cannot leak the redirect into the
   tests running beside it.
-- Nested overrides unwind LIFO (`src/utils/config.rs:278-287` asserts this).
+- Nested overrides unwind LIFO (`src/utils/config.rs:276-285` asserts this).
 
 `get_config_dir()` consults the override **first**, before any environment
 lookup:
@@ -251,7 +251,7 @@ process-wide lock file. That contention is what made
 on a 30 s local-data-lock timeout.
 
 With the paths derived from the config directory
-(`src/library/persistence.rs:264-265`, `:233`) and the config directory
+(`src/library/persistence.rs:263-264`, `:232`) and the config directory
 redirected per test, each test gets its own gate, its own journal directory,
 and its own lock.
 
@@ -265,9 +265,9 @@ Integration tests under `tests/**` compile the crate **without** `cfg(test)`,
 so `ScopedConfigDir` is unreachable from them *unless* they enable the
 `test-support` feature. The crate root re-exports it as
 `#[doc(hidden)] pub use utils::config::ScopedConfigDir;`
-(`src/lib.rs:97`) under the same cfg, so an integration test that needs it
+(`src/lib.rs:109-111`) under the same cfg, so an integration test that needs it
 must be declared with `required-features = ["test-support"]`. In-tree,
-`tests/identity_contract.rs` is the only such target (`Cargo.toml:84`); every
+`tests/identity_contract.rs` is the only such target (`Cargo.toml:89-92`); every
 other integration test isolates by setting `XDG_CONFIG_HOME` instead.
 
 The three in-crate unit-test callers need the audit log, usage counters, or
@@ -276,9 +276,9 @@ config directory:
 
 | Caller | What it isolates |
 |--------|------------------|
-| `src/library/tests.rs:16-37` | `TestDir` helper — holds the guard for the lifetime of a `TempDir` |
-| `src/logging.rs:623-626` | The audit-log sentinel test (the log path resolves from the config dir) |
-| `src/commands/run_cmd.rs:435-439` | `isolated_config_dir()` — audit entry + usage counter + local-data lock |
+| `src/library/tests.rs:17-37` | `TestDir` helper — holds the guard for the lifetime of a `TempDir` |
+| `src/logging.rs:619-628` | The audit-log sentinel test (the log path resolves from the config dir) |
+| `src/commands/run_cmd.rs:434-438` | `isolated_config_dir()` — audit entry + usage counter + local-data lock |
 
 All three keep the guard alive for the duration of the test, and none of them
 uses `XDG_CONFIG_HOME`, precisely so the redirect cannot leak into the
@@ -290,10 +290,10 @@ parallel lib tests.
 |------|------|
 | `src/utils/config.rs` | Config-dir resolution, per-file path helpers, macOS migration, `ScopedConfigDir` |
 | `src/config/mod.rs:24` | Re-exports `derive_sync_state_dir` and `get_sync_config_path` at `crate::config::*` |
-| `src/local_data.rs:398-400` | `transaction_dir()` — `<config>/.transaction` |
-| `src/library/persistence.rs:264-269` | Consumer that derives gate + lock paths from the config dir |
+| `src/local_data.rs:201-203` | `transaction_dir()` — `<config>/.transaction` |
+| `src/library/persistence.rs:263-268` | Consumer that derives gate + lock paths from the config dir |
 | `src/library/manager.rs:44-53` | Triggers the macOS migration; derives `libraries/`, `premade/`, `libraries.toml` |
-| `src/library/tests.rs:16-37` | In-crate test helper holding a `ScopedConfigDir` guard |
+| `src/library/tests.rs:17-37` | In-crate test helper holding a `ScopedConfigDir` guard |
 
 ## Invariants
 
@@ -329,7 +329,7 @@ parallel lib tests.
   `tests/**` compiles the crate without `cfg(test)`; use `XDG_CONFIG_HOME`
   there. The one exception is a target declared with
   `required-features = ["test-support"]`, which unlocks the `#[doc(hidden)]`
-  re-export at `src/lib.rs:97` — `tests/identity_contract.rs` is the only
+  re-export at `src/lib.rs:109-111` — `tests/identity_contract.rs` is the only
   in-tree user.
 - **`ScopedConfigDir` does not cross thread boundaries.** Spawned worker
   threads see the real config directory.

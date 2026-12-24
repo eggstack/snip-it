@@ -25,7 +25,7 @@ string field carries two different meanings in the current code**.
 
 | Role | Where | Meaning |
 |---|---|---|
-| **Metadata** | `Snippet::output` (`src/library/model.rs:35-36`), the display/sync/export paths below | Free-form notes, example output, reminders that travel with the snippet |
+| **Metadata** | `Snippet::output` (`snip-format/src/lib.rs:51-52`), the display/sync/export paths below | Free-form notes, example output, reminders that travel with the snippet |
 | **Stdout redirect target** | `src/commands/run_cmd.rs:208-216` | A **relative file path**. If the field is non-empty, `snp run` writes the command's stdout into `cwd.join(&snippet.output)` |
 
 This is inherited pet-compatibility behavior and is documented as such in
@@ -75,7 +75,7 @@ mutates it; every rendering produces a new `String`.
 
 ---
 
-## Key functions — `src/output.rs:19-176`
+## Key functions — `src/output.rs:19-168`
 
 ```rust
 OutputPresentation::new(raw: &'a str) -> Self
@@ -92,10 +92,10 @@ pub fn sanitize_for_terminal(input: &str) -> String
 
 | Method | Line | Behavior |
 |---|---|---|
-| `summary(max_chars)` | `:49-64` | Takes **only the first line**, sanitizes it, and truncates by **chars** to `max_chars - 3` plus a `"..."` suffix. Empty input → empty string. |
-| `display()` | `:67-69` | Full content, sanitized. |
-| `display_bounded(max_lines)` | `:73-89` | First `max_lines` lines, each sanitized, joined with `\n`; when truncated, appends `"\n... (N lines total)"`. |
-| `for_scoring()` | `:93-110` | Sanitized content capped at `OUTPUT_SEARCH_BUDGET` (512) **bytes**, backing up to the last UTF-8 char boundary so multi-byte input is never split mid-character. |
+| `summary(max_chars)` | `src/output.rs:49-64` | Takes **only the first line**, sanitizes it, and truncates by **chars** to `max_chars - 3` plus a `"..."` suffix. Empty input → empty string. |
+| `display()` | `src/output.rs:67-69` | Full content, sanitized. |
+| `display_bounded(max_lines)` | `src/output.rs:73-89` | First `max_lines` lines, each sanitized, joined with `\n`; when truncated, appends `"\n... (N lines total)"`. |
+| `for_scoring()` | `src/output.rs:93-110` | Sanitized content capped at `OUTPUT_SEARCH_BUDGET` (512) **bytes**, backing up to the last UTF-8 char boundary so multi-byte input is never split mid-character. |
 
 `is_present()`, `raw()`, `line_count()`, and `display_bounded()` are part of
 the API but currently have no production caller. Each carries an item-level
@@ -103,19 +103,19 @@ the API but currently have no production caller. Each carries an item-level
 
 ### `sanitize_for_terminal` — the safe-rendering rules
 
-`src/output.rs:118-176`. It produces a **copy**; the stored value is never
+`src/output.rs:118-168`. It produces a **copy**; the stored value is never
 modified.
 
 | Input | Treatment | Line |
 |---|---|---|
-| `ESC [` … (CSI) | Parameter bytes `0x30-0x3F`, intermediate bytes `0x20-0x2F`, and the final byte `0x40-0x7E` are all consumed — the whole ANSI SGR/color sequence is removed | `:129-143` |
-| `ESC ]` … (OSC) | Consumed up to `BEL` (`\x07`) or `ST` (`ESC \`) — hyperlinks, terminal titles, etc. | `:144-160` |
-| `ESC` + any other char | Both characters dropped | `:161-162` |
-| `\n`, `\t` | **Preserved** | `:165` |
-| Other C0 controls (`0x00-0x08`, `0x0B`, `0x0C`, `0x0E-0x1F`) | Stripped | `:167` |
-| `DEL` (`0x7F`) | Stripped | `:169` |
-| C1 controls (`U+0080-009F`) | Stripped | `:171` |
-| Everything else | Preserved | `:172` |
+| `ESC [` … (CSI) | Parameter bytes `0x30-0x3F`, intermediate bytes `0x20-0x2F`, and the final byte `0x40-0x7E` are all consumed — the whole ANSI SGR/color sequence is removed | `:129-141` |
+| `ESC ]` … (OSC) | Consumed up to `BEL` (`\x07`) or `ST` (`ESC \`) — hyperlinks, terminal titles, etc. | `:142-158` |
+| `ESC` + any other char | Both characters dropped | `:159-160` |
+| `\n`, `\t` | **Preserved** | `src/output.rs:161` |
+| Other C0 controls (`0x00-0x08`, `0x0B`, `0x0C`, `0x0E-0x1F`) | Stripped | `:162` |
+| `DEL` (`0x7F`) | Stripped | `:163` |
+| C1 controls (`U+0080-009F`) | Stripped | `:164` |
+| Everything else | Preserved | `:165` |
 
 This is the "terminal escape injection" defense: a snippet whose `output`
 field contains `ESC[31m` or an OSC 8 hyperlink cannot repaint or rewrite the
@@ -127,21 +127,21 @@ user's terminal when the field is rendered.
 
 | Consumer | Line | Rendering |
 |---|---|---|
-| TUI detail pane | `src/ui/mod.rs:519`, `:1178` | `OutputPresentation::new(output).display()` — **sanitized**, full content, below a `--- Output / Notes ---` separator |
-| `snp list` (default format) | `src/commands/list_cmd.rs:199-207` | `summary(80)` — **sanitized**, first line, 80 chars; the `Output:` line is omitted entirely when the field is empty |
-| `snp list --json` | `src/commands/list_cmd.rs:158` | **raw** `s.output`, verbatim |
-| `snp list --csv` | `src/commands/list_cmd.rs:184` | **raw** `s.output`, CSV-escaped |
+| TUI detail pane | `src/ui/mod.rs:519`, `:519` | `OutputPresentation::new(output).display()` — **sanitized**, full content, below a `--- Output / Notes ---` separator |
+| `snp list` (default format) | `src/commands/list_cmd.rs:198-206` | `summary(80)` — **sanitized**, first line, 80 chars; the `Output:` line is omitted entirely when the field is empty |
+| `snp list --json` | `src/commands/list_cmd.rs:158-181` | **raw** `s.output`, verbatim |
+| `snp list --csv` | `src/commands/list_cmd.rs:182-197` | **raw** `s.output`, CSV-escaped |
 | `snp search` | `src/commands/search_cmd.rs:68` | **raw** `println!("Output: {}", snippet.output)` — **not sanitized** |
 | Fuzzy-search scoring | `src/selector.rs:170-177` | `OutputPresentation::for_scoring()` — sanitized and bounded |
-| `snp edit` | `src/commands/edit_cmd.rs:209`, `:275` | Writes the new value; confirmation goes to **stderr** (`edit_cmd.rs:218,220,284,286`) |
+| `snp edit` | `src/commands/edit_cmd.rs:215`, `:215` | Writes the new value; confirmation goes to **stderr** (`src/commands/edit_cmd.rs:224-228`) |
 
 ### Surfaces that deliberately do **not** show `output`
 
 | Surface | Why |
 |---|---|
 | `snp get` | `GetField` (`src/commands/get_cmd.rs:55-64`) offers only `command`, `description`, `id`, `tags`; `GetJsonOutput` (`src/commands/get_cmd.rs:68-77`) has **no** `output` key. `snp get` cannot display the field in any format. |
-| MCP `snippet_json` | The serialized object (`src/mcp/tools.rs:263-273`) contains `id`, `library`, `description`, `command`, `tags`, `folders`, `favorite` — **no** `output`. |
-| MCP `snippet_identity_json` | Only `id`, `library`, `description` (`src/mcp/tools.rs:275-281`). |
+| MCP `snippet_json` | The serialized object (`src/mcp/tools.rs:253-263`) contains `id`, `library`, `description`, `command`, `tags`, `folders`, `favorite` — **no** `output`. |
+| MCP `snippet_identity_json` | Only `id`, `library`, `description` (`src/mcp/tools.rs:265-271`). |
 
 `snp search` printing the raw value (`src/commands/search_cmd.rs:68`) is the
 one interactive surface that does **not** go through
@@ -154,23 +154,23 @@ would reach the terminal unmodified.
 
 | Path | Behavior |
 |---|---|
-| `snp edit --output <text>` | Sets the field (`src/commands/edit_cmd.rs:209`) |
-| `snp edit --output-stdin` | Sets the field from stdin (`src/commands/edit_cmd.rs:15-17`, `:209`) |
-| `snp edit --clear-output` | Sets the field to the empty string (`src/commands/edit_cmd.rs:18-20`, `:209`) |
+| `snp edit --output <text>` | Sets the field (`src/commands/edit_cmd.rs:215`) |
+| `snp edit --output-stdin` | Sets the field from stdin (`src/commands/edit_cmd.rs:15-17`, `:215`) |
+| `snp edit --clear-output` | Sets the field to the empty string (`src/commands/edit_cmd.rs:18-20`, `:215`) |
 | `snp new` | **No `--output` flag exists** — `NewArgs` (`src/commands/new_cmd.rs:18-69`) has no output field |
-| Import / hand-edited TOML | The field is serialized as `output` with the alias `Output` (`src/library/model.rs:35-36`) |
+| Import / hand-edited TOML | The field is serialized as `output` with the alias `Output` (`snip-format/src/lib.rs:51-52`) |
 
 **Targeting rule.** `snp edit --output` / `--output-stdin` / `--clear-output`
 require `--filter` **unless** an exact selector is given
 (`--id`, `--description-exact`, `--command-exact`)
-(`src/main.rs:641-710`):
+(`src/main.rs:667-736`):
 
 - With an exact selector, the snippet is resolved through
   `selector::resolve_exact_target()` and edited by ID
-  (`src/main.rs:676-698`, `src/commands/edit_cmd.rs:233-290`).
+  (`src/main.rs:702-717`, `src/commands/edit_cmd.rs:233-290`).
 - Without one, `--filter` is mandatory; otherwise the command fails with
   `--filter is required when using --output, --output-stdin, or --clear-output`
-  (`src/main.rs:699-706`).
+  (`src/main.rs:678-684`).
 
 The reason is the ambiguity risk recorded in the changelog: a substring
 filter can match more than one snippet, and the fuzzy match's first hit was
@@ -185,14 +185,14 @@ previously influenced by the local-only `output` field.
 - `ProtoSnippet` (`snip_proto::Snippet`, imported as `ProtoSnippet` in
   `src/sync_commands.rs`) carries `id`, `description`, `command`, `tags`,
   `created_at`, `updated_at`, `device_id`, `deleted`, and `encrypted` —
-  **no `output`** (`src/sync_commands.rs:425-435`).
+  **no `output`** (`src/sync_commands.rs:462-474`).
 - The conflict fingerprint (`fingerprint()`,
-  `src/sync_commands.rs:1140-1163`) hashes id, description, command, tags,
+  `src/sync_commands.rs:1364-1387`) hashes id, description, command, tags,
   created_at, updated_at, device_id, and deleted — **no `output`**, and no
   `folders` or `favorite` either.
 - The merge **preserves the local value** when the remote side wins:
-  `output: local_snip.output.clone()` (`src/sync_commands.rs:1277`, `:1289`,
-  `:1302`), alongside `folders` and `favorite`.
+  `output: local_snip.output.clone()` (`src/sync_commands.rs:1501`, `:1522`,
+  `:1535`), alongside `folders` and `favorite`.
 - Because the field is local-only, **output-only edits do not trigger sync**
   (see `CHANGELOG.md`).
 
@@ -238,21 +238,21 @@ Consequences:
 | Path | Role |
 |---|---|
 | `src/output.rs` | `OutputPresentation`, `sanitize_for_terminal`, `OUTPUT_SEARCH_BUDGET` |
-| `src/output.rs:118-176` | `sanitize_for_terminal` — the ANSI / OSC / control-character rules |
+| `src/output.rs:118-168` | `sanitize_for_terminal` — the ANSI / OSC / control-character rules |
 | `src/output.rs:49-64` | `summary()` — first line, sanitized, char-truncated |
 | `src/output.rs:93-110` | `for_scoring()` — the 512-byte, char-boundary-safe bound |
-| `src/library/model.rs:35-36` | `Snippet::output` — the field and its serde aliases |
-| `src/ui/mod.rs:519`, `:1178` | TUI detail pane — sanitized `display()` under a `--- Output / Notes ---` separator |
-| `src/commands/list_cmd.rs:199-207` | `snp list` default — sanitized `summary(80)` |
-| `src/commands/list_cmd.rs:158`, `:184` | `snp list --json` / `--csv` — raw export |
+| `snip-format/src/lib.rs:51-52` | `Snippet::output` — the field and its serde aliases |
+| `src/ui/mod.rs:519`, `:519` | TUI detail pane — sanitized `display()` under a `--- Output / Notes ---` separator |
+| `src/commands/list_cmd.rs:198-206` | `snp list` default — sanitized `summary(80)` |
+| `src/commands/list_cmd.rs:157`, `:183` | `snp list --json` / `--csv` — raw export |
 | `src/commands/search_cmd.rs:68` | `snp search` — raw print (not sanitized) |
-| `src/commands/edit_cmd.rs:143-290` | Set / replace / clear the field, by filter or by ID |
-| `src/main.rs:641-710` | The `--filter`-or-exact-selector gate for output edits |
+| `src/commands/edit_cmd.rs:145-301` | Set / replace / clear the field, by filter or by ID |
+| `src/main.rs:667-736` | The `--filter`-or-exact-selector gate for output edits |
 | `src/commands/run_cmd.rs:208-216`, `:261-323` | The stdout-redirect branch that also reads this field |
 | `src/selector.rs:170-177` | The opt-in scoring input |
-| `src/sync_commands.rs:425-435` | `ProtoSnippet` — proof `output` is not on the wire |
-| `src/sync_commands.rs:1140-1163` | `fingerprint()` — proof `output` is not in the conflict key |
-| `src/sync_commands.rs:1277`, `:1289`, `:1302` | Merge — local `output` preserved |
+| `src/sync_commands.rs:462-474` | `ProtoSnippet` — proof `output` is not on the wire |
+| `src/sync_commands.rs:1364-1387` | `fingerprint()` — proof `output` is not in the conflict key |
+| `src/sync_commands.rs:1501`, `:1522`, `:1535` | Merge — local `output` preserved |
 
 ---
 

@@ -1,4 +1,4 @@
-//! Cleanup-phase crash failpoint tests (Phase 11G Workstream C).
+//! Cleanup-phase crash failpoint tests.
 //!
 //! Proves the typed cleanup state machine survives a process abort at
 //! every typed boundary and recovers to a clean final state.

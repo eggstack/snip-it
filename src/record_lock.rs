@@ -587,7 +587,6 @@ where
                 // This queries the recorded PID — NOT the current process.
                 match ProcessIdentity::observe(existing_owner.pid) {
                     None => {
-                        // Owner process is dead — reclaim immediately.
                         tracing::info!(
                             pid = existing_owner.pid,
                             "Reclaiming stale {} (owner process is dead)",
@@ -752,7 +751,6 @@ where
             Ok(quarantine_path)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            // Another writer already quarantined the lock — treat as success.
             tracing::debug!("{} already quarantined by another writer", naming.label);
             Ok(quarantine_path)
         }

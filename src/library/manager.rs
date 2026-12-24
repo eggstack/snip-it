@@ -41,7 +41,6 @@ impl LibraryManager {
     /// `libraries.toml` fails closed: the file is backed up on a best-effort
     /// basis and an error is returned.
     pub fn new() -> SnipResult<Self> {
-        // Migrate legacy macOS config dir if needed
         if let Err(e) = crate::utils::config::migrate_macos_config_dir() {
             tracing::warn!(error = %e, "Failed to migrate config directory");
         }
@@ -813,7 +812,6 @@ snippets = []
             write_library_file(&path, default_content, &filename)?;
         }
 
-        // Update existing entry if one with the same filename already exists
         if let Some(existing) = self.get_library_by_filename_mut(&filename) {
             existing.library_id = server_id.to_string();
             existing.server_id = Some(server_id.to_string());

@@ -33,8 +33,8 @@ src/ui/
 ## Syntax Highlighting
 - **Lazy and budgeted**, not pre-computed at startup: `warm_visible_highlights` fills the
   highlighted lines for the currently visible rows during the draw loop, under a
-  2 ms/frame budget (`HIGHLIGHT_WARM_BUDGET`, `src/ui/mod.rs:749`, called at
-  `src/ui/mod.rs:1365-1372`)
+  2 ms/frame budget (`HIGHLIGHT_WARM_BUDGET`, `src/ui/mod.rs:756`, called at
+  `src/ui/mod.rs:1361-1368`)
 - Uses `SHELL_KEYWORDS_SET` for keyword detection (O(1) via `HashSet::contains()`)
 - Colors: keyword, string, comment, flag, variable, escape, default
 - Theme-aware: string and escape colors adapt to active theme
@@ -55,16 +55,16 @@ src/ui/
 - Default theme: `Cyber Red` (hardcoded fallback)
 
 ### Theme Picker
-- Press `e` in normal mode to open theme picker (`src/ui/mod.rs:2028-2030`)
+- Press `e` in normal mode to open theme picker (`src/ui/mod.rs:2015-2021`)
 - `j`/`k` (or arrow keys) to preview themes live
 - `i` to filter themes by name (enters the picker's insert mode)
 - `Enter` to save selection
 - `e`/`q`/`Esc` to cancel — in the picker's *normal* mode; in insert mode `Esc`
-  only returns to normal mode (`src/ui/mod.rs:1462-1466`)
+  only returns to normal mode (`src/ui/mod.rs:1448-1456`)
 - **Known limitation:** in the picker's insert mode the `j`/`k` arms are matched
   before the generic character arm, so typing a filter that contains `j` or `k`
   usually moves the preview instead of inserting the letter (they only insert at
-  the list boundary) (`src/ui/mod.rs:1467-1479`, `src/ui/mod.rs:1480-1490`)
+  the list boundary) (`src/ui/mod.rs:1457-1481`, `src/ui/mod.rs:1471-1481`)
 
 ### Legacy Fallback
 - `SNP_THEME` env var still works (`dark`/`bright`/`light`/`auto`)
@@ -72,7 +72,7 @@ src/ui/
 - `COLORFGBG` auto-detection still supported
 
 ### Helpers
-- `get_theme()` returns a `Theme` snapshot by value (`Copy`) from the `ACTIVE_THEME` lock (`src/ui/theme.rs:639-644`)
+- `get_theme()` returns a `Theme` snapshot by value (`Copy`) from the `ACTIVE_THEME` lock (`src/ui/theme.rs:624-630`)
 - `style_fg()` / `style_fg_bg()` helpers for styled text
 
 ## Callers (don't break)

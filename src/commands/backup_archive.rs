@@ -55,7 +55,6 @@ impl BackupRelativePath {
             ));
         }
 
-        // Reject NUL bytes
         if input.contains('\0') {
             return Err(SnipError::runtime_error(
                 "Path contains NUL byte",
@@ -77,7 +76,6 @@ impl BackupRelativePath {
             ));
         }
 
-        // Reject UNC paths (\\server\share or //server/share)
         if input.starts_with("\\\\") || input.starts_with("//") {
             return Err(SnipError::runtime_error(
                 "UNC path in backup manifest",
@@ -87,7 +85,6 @@ impl BackupRelativePath {
 
         let path = Path::new(input);
 
-        // Reject absolute paths
         if path.is_absolute() {
             return Err(SnipError::runtime_error(
                 "Absolute path in backup manifest",
@@ -109,7 +106,6 @@ impl BackupRelativePath {
             }
         }
 
-        // Reject traversal components
         for component in path.components() {
             match component {
                 std::path::Component::ParentDir => {
@@ -128,10 +124,8 @@ impl BackupRelativePath {
             }
         }
 
-        // Kind-specific constraints
         match expected_kind {
             BackupEntryKind::Library => {
-                // Must be a flat filename (no directory components), ending in .toml
                 if path.components().count() > 1 {
                     return Err(SnipError::runtime_error(
                         "Library entry must be a flat filename",
@@ -144,7 +138,6 @@ impl BackupRelativePath {
                         Some(&format!("Missing .toml extension: {input}")),
                     ));
                 }
-                // Check reserved Windows names
                 let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
                 for reserved in Self::RESERVED_WINDOWS_NAMES {
                     if stem.eq_ignore_ascii_case(reserved) {

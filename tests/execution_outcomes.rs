@@ -1,4 +1,4 @@
-//! Execution outcome tests (Workstream F).
+//! Execution outcome tests.
 //!
 //! Verifies that:
 //! - exact run returns the child's exit code on failure
@@ -368,7 +368,7 @@ fn test_failure_does_not_leak_raw_command() {
     );
 }
 
-// === Signal termination on Unix (Workstream H) ===
+// === Signal termination on Unix ===
 
 /// Verify that when a snippet is killed by a signal on Unix, the exit
 /// code is 8 (execution failure), not the signal number.
@@ -404,7 +404,7 @@ fn test_signal_termination_exits_with_execution_failure_code() {
     );
 }
 
-// === Exact edit with duplicate descriptions (Workstream H) ===
+// === Exact edit with duplicate descriptions ===
 
 /// Verify that exact edit by ID modifies only the targeted snippet even
 /// when multiple snippets share the same description.
@@ -462,7 +462,7 @@ fn test_exact_edit_by_id_with_duplicate_descriptions() {
     );
 }
 
-// === Exact edit with duplicate IDs (Workstream H) ===
+// === Exact edit with duplicate IDs ===
 
 /// Verify that when multiple snippets share the same ID (which shouldn't
 /// happen in practice), the edit command handles it gracefully without crashing.

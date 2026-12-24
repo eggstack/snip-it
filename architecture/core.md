@@ -16,7 +16,7 @@ It does **not** cover the library registry and file layout (see
 
 ## Core domain types
 
-### `Snippet` — `src/library/model.rs:29-60`
+### `Snippet` — `snip-format/src/lib.rs:46-76`
 
 The unit of stored content. Every field has a serde default, so a partially
 specified snippet still deserializes.
@@ -35,14 +35,14 @@ specified snippet still deserializes.
 | `device_id` | `String` | `device_id` | Conflict-order key (2nd component) |
 | `deleted` | `bool` | `deleted` | Tombstone; deletion beats live content even with an older timestamp |
 
-### `Snippets` — `src/library/model.rs:14-22`
+### `Snippets` — `snip-format/src/lib.rs:30-37`
 
 | Field | Type | Serde name | Notes |
 |-------|------|-----------|-------|
 | `snippets` | `Vec<Snippet>` | `snippets` (alias `Snippets`) | Pet's canonical table name; the alias keeps existing libraries loadable |
 | `folders` | `Vec<String>` | `folders` | Skipped when empty |
 
-### `LibraryConfig` — `src/library/model.rs:65-73`
+### `LibraryConfig` — `src/library/model.rs:32-39`
 
 Stored in `libraries.toml`.
 
@@ -51,7 +51,7 @@ Stored in `libraries.toml`.
 | `libraries` | `Vec<LibraryMeta>` | Registry of every known library file |
 | `generation` | `u64` | Monotonic counter, incremented on every mutation; backup uses it to verify coherent snapshots |
 
-### `LibraryMeta` — `src/library/model.rs:79-90`
+### `LibraryMeta` — `src/library/model.rs:46-71`
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -61,7 +61,7 @@ Stored in `libraries.toml`.
 | `last_sync` | `Option<i64>` | Last successful sync timestamp |
 | `server_id` | `Option<String>` | Server linkage |
 
-### Read-only resolution types — `src/library/model.rs:105-148`
+### Read-only resolution types — `src/library/model.rs:142-185`
 
 | Type | Fields | Purpose |
 |------|--------|---------|
@@ -71,11 +71,11 @@ Stored in `libraries.toml`.
 
 ## Selection types
 
-### `SnippetData` — `src/lib.rs:104-111`
+### `SnippetData` — `src/lib.rs:118-125`
 
 `#[doc(hidden)]`. Parallel vectors of snippet metadata; index `i` refers to
 the same snippet in every vector. Built by
-`commands::get_snippet_data()` (`src/commands/mod.rs:285`) for the TUI.
+`commands::get_snippet_data()` (`src/commands/mod.rs:372`) for the TUI.
 
 ```rust
 pub struct SnippetData {
@@ -88,7 +88,7 @@ pub struct SnippetData {
 }
 ```
 
-### `ProcessResult` — `src/lib.rs:117-131`
+### `ProcessResult` — `src/lib.rs:131-145`
 
 `#[doc(hidden)]`, `#[non_exhaustive]`. Per-snippet loop control returned by
 the TUI `process_fn` callback.
@@ -100,14 +100,14 @@ the TUI `process_fn` callback.
 | `Done(String)` | expanded command | Selection succeeded |
 | `Failed { exit_code: Option<i32>, message: String }` | child status | Child process exited nonzero |
 
-`ProcessResult::is_done()` (`src/lib.rs:135`) is `true` only for
+`ProcessResult::is_done()` (`src/lib.rs:149`) is `true` only for
 `Done(_)`. Usage metadata is recorded only when it is true
 (`src/commands/run_cmd.rs:175-184`), so a failed run records nothing.
 
-### `SelectionOutcome` — `src/lib.rs:147-157`
+### `SelectionOutcome` — `src/lib.rs:161-171`
 
 `#[doc(hidden)]`, `#[non_exhaustive]`. The raw result of the shared
-TUI selection loop (`run_snippet_selection`, `src/commands/mod.rs:399`).
+TUI selection loop (`run_snippet_selection`, `src/commands/mod.rs:486`).
 
 | Variant | Payload | Meaning |
 |---------|---------|---------|
@@ -119,38 +119,38 @@ TUI selection loop (`run_snippet_selection`, `src/commands/mod.rs:399`).
 it directly to `CliOutcome` at the CLI boundary — there is no intermediate
 command-outcome layer. See [outcome.md](outcome.md).
 
-## `SnipError` — `src/error.rs:109-159`
+## `SnipError` — `src/error.rs:115-178`
 
 The crate's single error type. `#[non_exhaustive]`, `Debug`.
 
 | Variant | Payload | Constructor helper | Typical trigger |
 |---------|---------|--------------------|-----------------|
-| `Io` | `operation: String`, `path: Option<PathBuf>`, `source: io::Error` | `io_error(operation, path, source)` (`:260-266`) | File read/write, directory creation, config-dir access |
-| `Toml` | `operation: String`, `source: Box<dyn Error + Send + Sync>` | `toml_error(operation, source)` (`:269-277`) | Malformed TOML, serialization failure |
-| `Clipboard` | `operation: String`, `message: String` | `clipboard_error(operation, message)` (`:280-285`) | Clipboard access / content transfer failure |
-| `Command` | `command: String`, `args: Vec<String>`, `source: io::Error` | `command_error(command, args, source)` (`:288-294`) | Spawning or running an external command |
-| `Runtime` | `message: String`, `detail: Option<String>` | `runtime_error(message, detail)` (`:297-302`) | Everything else — missing library, bad state, invariant violation |
-| `SyncFailure` | `kind: SyncFailureKind`, `detail: Option<String>` | `sync_failure(kind, detail)` (`:305-310`) | Any sync-layer failure; typed so classification never string-matches |
+| `Io` | `operation: String`, `path: Option<PathBuf>`, `source: io::Error` | `io_error(operation, path, source)` (`:285-291`) | File read/write, directory creation, config-dir access |
+| `Toml` | `operation: String`, `source: Box<dyn Error + Send + Sync>` | `toml_error(operation, source)` (`:294-301`) | Malformed TOML, serialization failure |
+| `Clipboard` | `operation: String`, `message: String` | `clipboard_error(operation, message)` (`:305-310`) | Clipboard access / content transfer failure |
+| `Command` | `command: String`, `args: Vec<String>`, `source: io::Error` | `command_error(command, args, source)` (`:313-318`) | Spawning or running an external command |
+| `Runtime` | `message: String`, `detail: Option<String>` | `runtime_error(message, detail)` (`:322-327`) | Everything else — missing library, bad state, invariant violation |
+| `SyncFailure` | `kind: SyncFailureKind`, `detail: Option<String>` | `sync_failure(kind, detail)` (`:330-335`) | Any sync-layer failure; typed so classification never string-matches |
 
 ### Conversions
 
 ```rust
 impl From<io::Error> for SnipError            // src/error.rs:238-255
 impl From<crate::encryption::CryptoError> for SnipError  // src/error.rs:316-331
-pub type SnipResult<T> = Result<T, SnipError>;           // src/error.rs:314
+pub type SnipResult<T> = Result<T, SnipError>;           // src/error.rs:313
 ```
 
 `From<io::Error>` infers the operation from the `io::ErrorKind`
-(`src/error.rs:238-255`). `From<CryptoError>` maps both encryption and
+(`src/error.rs:264-280`). `From<CryptoError>` maps both encryption and
 decryption failures onto `SyncFailureKind::EncryptionFailed` /
 `DecryptionFailed` — both classify as `FailureClass::Internal`, so the retry
-policy is preserved (`src/error.rs:316-331`).
+policy is preserved (`src/error.rs:351-365`).
 
 **No credentials are carried in `SnipError`.** Error messages are built from
 operation names, paths, and upstream details only; API keys and keychain
 material are never interpolated into an error.
 
-### `SyncFailureKind` — 21 variants, `src/error.rs:30-73`
+### `SyncFailureKind` — 21 variants, `src/error.rs:30-78`
 
 `SyncFailureKind` carries the typed classification; `detail` carries the
 upstream message for display only and is never used for classification.
@@ -180,7 +180,7 @@ upstream message for display only and is never used for classification.
 | `ClockSkew` | Configuration |
 
 The mapping to `FailureClass` is a total, variant-by-variant match in
-`FailureClass::from_error()` (`src/sync_failure.rs:36-60`) — no string
+`FailureClass::from_error()` (`src/sync_failure.rs:36-120`) — no string
 matching for typed sync failures. `SnipError::Runtime` falls back to
 substring heuristics over the combined message
 (`src/sync_failure.rs:61-104`).
@@ -208,7 +208,7 @@ command handler returns Ok(CliOutcome::X)
   parsing — no command returns it.
 - Exit code **10** (`UNSAFE_REPAIRS`) is **not** a `CliOutcome` variant. It
   is produced by the direct `exit_on_repair_status()` path in `main.rs`
-  (`src/main.rs:401-414`), which calls `std::process::exit` inside the
+  (`src/main.rs:415-428`), which calls `std::process::exit` inside the
   handler.
 
 `PersistenceFailed` deliberately maps to code 1 (`GENERAL_ERROR`) rather than
@@ -221,13 +221,13 @@ distinct user-facing category (`src/outcome.rs:83`, `docs/EXIT_CODES.md`).
 
 | Tier | Items | Meaning |
 |------|-------|---------|
-| **Supported public API** | `pub mod config`, `pub mod error`, `pub mod outcome`, `pub mod sort`; root re-exports `SnipError`, `SnipResult`, `LibraryConfig`, `LibraryMeta`, `Snippet`, `Snippets`, `load_library`, `save_library`, and the atomic-write helpers (`src/lib.rs:27-30`, `:72-80`) | Stable for external consumers |
-| **`#[doc(hidden)]` public** | `pub mod auto_sync`, `commands`, `logging`, `mcp`, `process_file_lock`, `selector`, `sync`, `ui`, `usage`, `transaction`; `SnippetData`, `ProcessResult`, `SelectionOutcome` (`src/lib.rs:33-51`, `:67-69`, `:104-131`, `:147-157`) | `pub` so the binary and integration tests can reach them, but **not** part of the supported external API |
-| **`pub(crate)` internal** | `mod clipboard`, `diagnostics`, `encryption`, `library`, `local_data`, `migration`, `output`, `status_snapshot`, `sync_commands`, `sync_failure`, `test_failpoints`, `utils`; `pub(crate) use snip_proto as proto` (`src/lib.rs:54-70`, `:43`) | Not reachable outside the crate. `library` is internal, but its types are re-exported at the root |
+| **Supported public API** | `pub mod config`, `pub mod error`, `pub mod outcome`, `pub mod sort`; root re-exports `SnipError`, `SnipResult`, `LibraryConfig`, `LibraryMeta`, `Snippet`, `Snippets`, `load_library`, `save_library`, and the atomic-write helpers (`src/lib.rs:27-30`, `:85-90`) | Stable for external consumers |
+| **`#[doc(hidden)]` public** | `pub mod auto_sync`, `commands`, `logging`, `mcp`, `process_file_lock`, `selector`, `sync`, `ui`, `usage`, `transaction`; `SnippetData`, `ProcessResult`, `SelectionOutcome` (`src/lib.rs:118-125`, `:131-145`, `:161-171`) | `pub` so the binary and integration tests can reach them, but **not** part of the supported external API |
+| **`pub(crate)` internal** | `mod clipboard`, `diagnostics`, `encryption`, `library`, `local_data`, `migration`, `output`, `status_snapshot`, `sync_commands`, `sync_failure`, `test_failpoints`, `utils`; `pub(crate) use snip_proto as proto` (`src/lib.rs:43`, `:43`) | Not reachable outside the crate. `library` is internal, but its types are re-exported at the root |
 
 `transaction` is feature-dependent: `pub(crate) mod transaction` without the
-`test-support` feature (`src/lib.rs:65-66`), and `#[doc(hidden)] pub mod
-transaction` **with** it (`src/lib.rs:67-69`) — the feature flips an internal
+`test-support` feature (`src/lib.rs:73-74`), and `#[doc(hidden)] pub mod
+transaction` **with** it (`src/lib.rs:75-77`) — the feature flips an internal
 module into a public one so integration tests can drive transaction
 scenarios.
 
@@ -236,24 +236,24 @@ and the stable-vs-internal policy live in **[public_api.md](public_api.md)**.
 
 ## Key Files
 
-- `src/error.rs` — `SnipError` (`:109-159`), constructors (`:258-311`), `SyncFailureKind` (`:30-73`), `From` impls
+- `src/error.rs` — `SnipError` (`:115-178`), constructors (`:283-346`), `SyncFailureKind` (`:30-78`), `From` impls (`src/error.rs:264`, `:351`)
 - `src/sync_failure.rs` — `FailureClass` and `from_error()` classification
-- `src/outcome.rs` — `CliOutcome` (`:18-40`), `exit_code` constants (`:46-70`), `exit_code()` (`:72-91`)
+- `src/outcome.rs` — `CliOutcome` (`:18-42`), `exit_code` constants (`:48-72`), `exit_code()` (`:76`)
 - `src/library/model.rs` — `Snippet`, `Snippets`, `LibraryConfig`, `LibraryMeta`, read-only resolution types
 - `src/lib.rs` — crate root: module tiers, root re-exports, `SnippetData` / `ProcessResult` / `SelectionOutcome`
-- `src/commands/mod.rs` — `get_snippet_data` (`:243`), `run_snippet_selection` (`:338`)
-- `src/main.rs` — the `Err(SnipError)` → exit 1 boundary (`:1026-1032`) and the exit-10 path (`:375-388`)
+- `src/commands/mod.rs` — `get_snippet_data` (`:372`), `run_snippet_selection` (`:486`)
+- `src/main.rs` — the `Err(SnipError)` → exit 1 boundary (`:1104-1115`) and the exit-10 path (`:415-425`)
 
 ## Invariants
 
 - **One error type.** Every fallible crate function returns
-  `SnipResult<T>` = `Result<T, SnipError>` (`src/error.rs:314`). There are no
+  `SnipResult<T>` = `Result<T, SnipError>` (`src/error.rs:349`). There are no
   ad-hoc error enums in command modules.
 - **`SnipError` is `#[non_exhaustive]`** — adding variants is allowed;
   renumbering or changing payloads is a breaking change for downstream
   matchers.
 - **Typed sync failures never string-match.** `SyncFailureKind` →
-  `FailureClass` is a total match (`src/sync_failure.rs:36-60`).
+  `FailureClass` is a total match (`src/sync_failure.rs:36-120`).
 - **Errors carry no credentials.** No API key, token, or keychain value is
   ever placed in an error payload.
 - **`CliOutcome` is `#[non_exhaustive]`** and exit codes are stable — never
@@ -265,7 +265,7 @@ and the stable-vs-internal policy live in **[public_api.md](public_api.md)**.
 ## Gotchas
 
 - **`tags` serializes as `tag`.** The Rust field is `tags`, the TOML key is
-  `tag` (`src/library/model.rs:37-45`); `tags`/`Tags`/`Tag` are accepted on
+  `tag` (`snip-format/src/lib.rs:53-61`); `tags`/`Tags`/`Tag` are accepted on
   read only.
 - **Snippet IDs are deterministic, not random.** `legacy-<64 hex>` derived
   from content + occurrence index (`docs/IDENTITY_CONTRACT.md`). Do not
@@ -275,7 +275,7 @@ and the stable-vs-internal policy live in **[public_api.md](public_api.md)**.
 - **`ProcessResult::is_done()` is the usage-recording gate.** A `Failed`
   child writes no usage metadata.
 - **Exit 10 has no `CliOutcome` variant.** It only exists in
-  `exit_on_repair_status` (`src/main.rs:401-414`); a caller that tries to
+  `exit_on_repair_status` (`src/main.rs:415-428`); a caller that tries to
   match it on `CliOutcome` will not find it.
 - **`SnipError::Runtime` classification is substring-based** and therefore
   looser than the typed `SyncFailure` path — prefer `sync_failure()` for

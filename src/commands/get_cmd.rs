@@ -115,7 +115,6 @@ pub fn run(
     } else {
         None
     };
-    // Validate that at least one targeting selector is provided
     if id.is_none() && description_exact.is_none() && command_exact.is_none() && query.is_none() {
         return Err(SnipError::usage_error(
             "No selector specified",
@@ -123,7 +122,6 @@ pub fn run(
         ));
     }
 
-    // Validate conflicting output modes
     if raw && expanded {
         return Err(SnipError::usage_error(
             "Conflicting output modes",
@@ -271,13 +269,11 @@ fn output_match(
     } else if expanded {
         expand_without_prompt(&m.snippet.command, assignments)
     } else {
-        // Default: output command with escape sequences stripped
         strip_escape_sequences(&m.snippet.command)
     };
 
     // Exact-byte mode: no trailing newline for --raw and --field
     if raw || field.is_some() {
-        // Write bytes directly to stdout without adding newline
         use std::io::Write;
         let stdout = std::io::stdout();
         let mut handle = stdout.lock();

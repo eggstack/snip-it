@@ -52,7 +52,6 @@ actually shipped.
 - [`../AGENTS.md`](../AGENTS.md): verification commands, gotchas, and invariants, with links into the architecture sections.
 - [`../AGENTS.override.md`](../AGENTS.override.md): session pitfall notes.
 - [`../.skills/`](../.skills): task-shaped skills for sync, transactions, server, selector parity, testing, and documentation.
-- [`../plans/registry.md`](../plans/registry.md): authoritative planning status.
 - [`../snip-sync/README.md`](../snip-sync/README.md): running the sync server with systemd, Docker, or a reverse proxy.
 - [`../SECURITY.md`](../SECURITY.md): vulnerability reporting and current security posture.
 - [`../packaging/README.md`](../packaging/README.md): installer verification, pinned installs, and fallbacks.

@@ -302,7 +302,7 @@ machine-readable JSON always goes to stdout. Same convention as `snp import`.
    goes to stdout.
 
 7. **Error messages** always go to stderr via `eprintln!` in the main error
-   handler (`src/main.rs:1082`), or via `eprintln!` in individual commands
+   handler (`src/main.rs:1074`), or via `eprintln!` in individual commands
    before returning `Ok(())` (graceful degradation pattern).
 
 8. **`new` prompts** go to stdout, not stderr. Piping `snp new` would see the

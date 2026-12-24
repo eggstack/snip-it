@@ -213,9 +213,7 @@ rewritten. `snip-it` 1.4.1 is the minimum client version that can read version 2
 payloads; earlier clients skip version 2 rows during sync. This release adds
 read support only: the writer still emits version 1 payloads, so version 2's id
 binding is not yet in effect for newly written payloads. The decision and the
-two-phase rollout are recorded in
-[ADR-0002](plans/adrs/ADR-0002-encryption-payload-identity-binding.md); the
-implementation-level description is
+two-phase rollout are described in
 [`architecture/encryption.md`](architecture/encryption.md).
 
 **Other properties:**
@@ -240,8 +238,8 @@ implementation-level description is
 `deny.toml` is the normative suppression list; `.cargo/audit.toml` mirrors it
 so `cargo audit` and `cargo deny check` reach the same verdict. Both are checked
 by `scripts/check-advisories.sh`. Every entry is an advisory **ID only** — never
-a crate name, version, or wildcard — and carries the rationale block defined by
-[ADR-0003](plans/adrs/ADR-0003-advisory-remediation-and-suppression-policy.md):
+a crate name, version, or wildcard — and carries the rationale block defined by the
+[advisory exception format](docs/SUPPLY_CHAIN_POLICY.md#advisory-exception-format):
 scope, exploitability analysis, added date, review-by date, and the upstream
 condition that removes it.
 

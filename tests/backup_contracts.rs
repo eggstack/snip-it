@@ -1,4 +1,4 @@
-//! Backup contract tests (Workstream E).
+//! Backup contract tests.
 //!
 //! Proves that backup:
 //! - never follows symlinks

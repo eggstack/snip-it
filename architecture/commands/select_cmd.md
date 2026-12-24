@@ -25,7 +25,7 @@ modals in raw mode. It is the machine-facing endpoint behind the
 | `--favorites-first` | bool | `false` | Favorites rank first |
 
 Default mode is raw (both flags absent → `OutputMode::Raw`,
-`select_cmd.rs:77-81`). The `_raw` parameter of `run()` is accepted but
+`select_cmd.rs:72-76`). The `_raw` parameter of `run()` is accepted but
 unused (`select_cmd.rs:72`); the mode is derived from `expanded` alone.
 
 ## Flow / steps
@@ -57,7 +57,7 @@ File output uses `atomic_replace` with
 `select_cmd.rs:118-125`): a cancelled selection preserves a pre-existing
 caller file, and a racing symlink cannot redirect the write — the final
 `fs::rename` replaces the destination directory entry and never follows a
-link (`src/utils/atomic.rs:438-439`). Note that `DurableUserData` does *not*
+link (`src/utils/atomic.rs:434-435`). Note that `DurableUserData` does *not*
 enable `reject_symlink`; that flag is `SensitiveConfig`-only
 (`src/utils/atomic.rs:55`).
 
@@ -71,7 +71,7 @@ persists.
 `select` never calls `gate_mutation_on_interrupted_transactions()`.
 
 Note that the shared loop still resolves its library through the
-**mutating** `get_library_path` (`src/commands/mod.rs:467`), so a legacy
+**mutating** `get_library_path` (`src/commands/mod.rs:463-471`), so a legacy
 single-file checkout is migrated by opening the selector. That is a
 resolution side effect, not a snippet mutation.
 
@@ -84,7 +84,7 @@ invisible to the sync subsystem.
 ## Tokio runtime
 
 `select` is a local-only command: it never initializes the global Tokio
-runtime. `src/main.rs:632-639` does not pass `&RUNTIME`, and
+runtime. `src/main.rs:652-665` does not pass `&RUNTIME`, and
 `run_snippet_selection` is called with `runtime=None`
 (`select_cmd.rs:99`).
 
@@ -96,7 +96,7 @@ runtime. `src/main.rs:632-639` does not pass `&RUNTIME`, and
   newline via `println!`, `select_cmd.rs:127`) or atomically in the file.
 - Contract violations → `runtime_error` (exit 1), signaling a bug, not
   user error. Atomic-write I/O errors propagate as `io_error`.
-- `src/main.rs:632-639` returns the `CliOutcome` directly.
+- `src/main.rs:658-665` returns the `CliOutcome` directly.
 
 ## Key invariants
 
@@ -132,11 +132,11 @@ runtime. `src/main.rs:632-639` does not pass `&RUNTIME`, and
 - `src/commands/shell_cmd.rs` — the `__snp_select` bash/zsh/fish
   consumers of `--output-file`.
 - `src/outcome.rs` — `CliOutcome` and the exit-code table.
-- `src/main.rs` — dispatch (`src/main.rs:626-640`).
+- `src/main.rs` — dispatch (`src/main.rs:652-665`).
 
 ## File / line references
 
 - `SelectArgs`: `src/commands/select_cmd.rs:11`; `OutputMode`: `:35`
 - `process_snippet`: `:40`; `run`: `:69`
-- Shared loop: `src/commands/mod.rs:399`; atomic write: `src/utils/atomic.rs:376`
-- Dispatch: `src/main.rs:626-640`; consumers: `src/commands/shell_cmd.rs:74-123`
+- Shared loop: `src/commands/mod.rs:520-678`; atomic write: `src/utils/atomic.rs:376`
+- Dispatch: `src/main.rs:652-665`; consumers: `src/commands/shell_cmd.rs:74-123`

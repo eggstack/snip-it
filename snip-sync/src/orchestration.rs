@@ -223,7 +223,7 @@ where
         }
     };
 
-    // Phase 1: Wait for the first terminal event — a shutdown signal,
+    // Wait for the first terminal event — a shutdown signal,
     // gRPC completion, or HTTP completion. No pre-signal lifetime
     // timeout; the server runs indefinitely until a signal or failure.
     tokio::select! {
@@ -239,10 +239,8 @@ where
         }
     }
 
-    // Broadcast shutdown to both services.
     let _ = shutdown_sender.send(());
 
-    // Phase 2: drain every remaining task under one bounded timeout.
     let drain_result = tokio::time::timeout(drain_timeout, async {
         while let Some(joined) = tasks.join_next().await {
             if let Ok(completion) = joined {
@@ -257,7 +255,7 @@ where
     })
     .await;
 
-    // Phase 3: abort the original service tasks and drain the wrapper join
+    // Abort the original service tasks and drain the wrapper join
     // records so cancellation is observed through the original handles.
     let forced = drain_result.is_err();
     if forced {

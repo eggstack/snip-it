@@ -535,15 +535,15 @@ naming the real symbol:
 | Site | Was | Now |
 |------|-----|-----|
 | `src/auto_sync/execution_lock.rs:177,186` | `[`crate::utils::process`]` | `` `utils::process::is_process_alive` `` |
-| `src/commands/validate_cmd.rs:668` | `[`LibraryManager::new`]` | `` `LibraryManager::new` `` |
-| `src/selector.rs:673` | `[`crate::library::readonly_library_sources`]` | `` `library::readonly_library_sources` `` |
+| `src/commands/validate_cmd.rs:632` | `[`LibraryManager::new`]` | `` `LibraryManager::new` `` |
+| `src/selector.rs:669` | `[`crate::library::readonly_library_sources`]` | `` `library::readonly_library_sources` `` |
 
 Rule of thumb: `utils`, `library`, `commands`, and most other modules are
 `pub(crate)`, so **only items re-exported from `src/lib.rs` may be
 intra-doc-linked** from a public doc comment. Name anything else in backticks.
 
-An earlier listed warning (`error.rs:137` → `FailureClass`) no longer occurs;
-`FailureClass` is defined in `src/sync_failure.rs:24`.
+The earlier rustdoc warning for `FailureClass` no longer occurs; its enum is
+defined in `src/sync_failure.rs:24`.
 
 Note: `cargo doc` warnings are **not** covered by `check.sh` (which runs
 `clippy`, not rustdoc). Run it explicitly when touching public doc comments —

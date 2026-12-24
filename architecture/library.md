@@ -31,7 +31,7 @@ consumes the synced subset of the fields is in [sync.md](sync.md). The
 
 ## Key types
 
-### `Snippet` — `src/library/model.rs:30-60`
+### `Snippet` — `snip-format/src/lib.rs:46-76`
 
 ```rust
 pub struct Snippet {
@@ -50,12 +50,12 @@ pub struct Snippet {
 ```
 
 - `Snippet::new(description, command, tags) -> SnipResult<Self>`
-  (`model.rs:231`) — rejects empty/whitespace command or description;
+  (`snip-format/src/lib.rs:124-134`) — rejects empty/whitespace command or description;
   stamps `created_at`/`updated_at` to now, `id` left empty until save/load
   normalization assigns it.
 - Serde aliases keep `pet` compatibility: `[[snippets]]`/`[[Snippets]]`,
-  `Description`, `Command`, `Tag` (`model.rs:15-22, 31-59`,
-  `tests.rs:49-84`).
+  `Description`, `Command`, `Tag` (`snip-format/src/lib.rs:30-67`,
+  `src/library/tests.rs:49-84`).
 
 ### `Snippets` — `src/library/model.rs:15-22`
 
@@ -67,9 +67,9 @@ pub struct Snippets {
 ```
 
 Serializes to `[[snippets]]` table array; `snp` always writes the
-lowercase `snippets` form (`tests.rs:86-103`).
+lowercase `snippets` form (`src/library/tests.rs:86-103`).
 
-### `LibraryConfig` / `LibraryMeta` — `src/library/model.rs:65-103`
+### `LibraryConfig` / `LibraryMeta` — `src/library/model.rs:32-71`
 
 ```rust
 pub struct LibraryConfig {
@@ -88,7 +88,7 @@ pub struct LibraryMeta {
 Stored in `~/.config/snp/libraries.toml`. `generation` lets backup verify
 coherent snapshots.
 
-### Read-only resolution types — `src/library/model.rs:105-148`
+### Read-only resolution types — `src/library/model.rs:129-155`
 
 ```rust
 pub struct ResolvedLibrarySource {
@@ -125,38 +125,38 @@ adds index-driven `sources` so `validate` and `repair` share one
 enumeration (sources ∪ orphans ∪ missing ∪ primary) without a second
 `read_dir`.
 
-### Pure helpers — `src/library/model.rs:150-225`
+### Pure helpers — `src/library/model.rs:220-291`
 
 ```rust
-pub fn library_not_found(name: &str) -> SnipError                                   // model.rs:154
-pub fn find_orphaned_ids(active: &HashSet<String>, usage: &[String]) -> Vec<String>   // model.rs:169
-pub(crate) fn validate_library_name(name: &str) -> Result<(), (&'static str, &'static str)> // model.rs:179
+pub fn library_not_found(name: &str) -> SnipError                                   // model.rs:220
+pub fn find_orphaned_ids(active: &HashSet<String>, usage: &[String]) -> Vec<String>   // model.rs:235
+pub(crate) fn validate_library_name(name: &str) -> Result<(), (&'static str, &'static str)> // model.rs:245
 ```
 
 `library_not_found` is the canonical missing-library error, used by every
 read-only resolution path so CLI, MCP, and diagnostics cannot drift
-(`model.rs:150-153`).
+(`src/library/model.rs:220`).
 
 `find_orphaned_ids` is shared by `validate` (warning diagnostics) and
 `repair` (prune candidates); empty usage IDs are ignored
-(`model.rs:163-177`).
+(`model.rs:235-243`).
 
 `validate_library_name` rejects, in order: empty names; names longer than
 50 characters; names containing `/`, `\`, or NUL; `.` and `..`; names ending
-in `.toml`; and the reserved name `all` (`model.rs:179-225`).
+in `.toml`; and the reserved name `all` (`model.rs:245-291`).
 
 > **`all` is reserved.** `all` is the cross-library scope keyword owned by
 > `LibraryScope::from_filter_arg` (`src/selector.rs`). A library actually
 > named `all` could never be addressed exclusively by the resolver surfaces,
 > and `--library all` silently returned the wrong scope on them instead of an
 > error. `snp library create all` is therefore rejected
-> (`model.rs:213-223`).
+> (`model.rs:279-289`).
 
 ---
 
 ## TOML persistence
 
-### `load_library(path) / save_library(path, snippets)` — `persistence.rs:199-338`
+### `load_library(path) / save_library(path, snippets)` — `persistence.rs:198-337`
 
 ```rust
 pub fn load_library(path: &Path) -> SnipResult<Snippets>
@@ -167,21 +167,21 @@ pub fn backup_library(path: &Path) -> SnipResult<Option<PathBuf>>
 
 - **Load fails closed on malformed TOML**: best-effort copy to
   `<file>.toml.corrupt.bak`, then `SnipError::toml_error` — never
-  synthesize a writable empty library (`persistence.rs:211-237`).
+  synthesize a writable empty library (`persistence.rs:210-236`).
   Missing file or empty/whitespace file returns `Snippets::default()`
-  (`persistence.rs:200-207`). A missing file and an empty file are
+  (`persistence.rs:199-206`). A missing file and an empty file are
   different cases and must stay different.
 - **Save path**: gates on interrupted transactions, acquires the
   local-data lock, calls `backup_library()`, sorts by `updated_at`
   descending through a borrowed `SortedSnippetsView` (no payload clone),
   writes verbatim `toml::to_string_pretty` output via
   `write_private_atomic`, then invalidates the TOML cache
-  (`persistence.rs:258-338`).
+  (`persistence.rs:257-337`).
 
 ### The save path never post-processes TOML
 
 `save_library` writes the output of `toml::to_string_pretty` **verbatim**
-(`persistence.rs:249-257`). There is exactly one serialization-then-write
+(`persistence.rs:248-256`). There is exactly one serialization-then-write
 site, and nothing may run between them.
 
 Any post-processing pass (re-indenting, key sorting, trimming, "fixing"
@@ -235,13 +235,13 @@ temp directory*, while a test that saved to a real library path wrote to
 the developer's real `~/.config/snp/` — mutating `audit.log`, `usage.toml`,
 and `.transaction/`, and contending on one process-wide lock file.
 
-`ScopedConfigDir` (`src/utils/config.rs:35-57`) is the test-side fix: a
+`ScopedConfigDir` (`src/utils/config.rs:37-39`) is the test-side fix: a
 `#[cfg(test)]`-only, thread-local override of `get_config_dir()` that
 restores the previous value on drop, including on assertion panic. Because
 it is thread-local, parallel unit tests do not race on a process-global
 `XDG_CONFIG_HOME` mutation.
 
-`save_library_internal` (`persistence.rs:292-304`) skips the gate and the
+`save_library_internal` (`persistence.rs:336-374`) skips the gate and the
 lock. It is valid only for callers that already hold the local-data lock and
 have already passed the gate — restore uses it so the global gate does not
 see restore's *own* journal as interrupted and roll it back mid-flight.
@@ -256,7 +256,7 @@ version is a schema change that requires a migration and a version bump.
 
 ## Deterministic ID normalization
 
-`normalize_snippet_ids` (`persistence.rs:38-102`) runs on every load and has
+`normalize_snippet_ids` (`persistence.rs:38-79`) runs on every load and has
 exactly two branches:
 
 | Branch | Condition | Action |
@@ -277,7 +277,7 @@ missing-ID snippets (accepted churn after sync merges)
 
 ### The digest preimage
 
-`deterministic_legacy_id` (`persistence.rs:128-157`) hashes:
+`deterministic_legacy_id` (`persistence.rs:127-156`) hashes:
 
 ```
 "snip-it-legacy-id-v1\0" + description + "\0" + command + "\0"
@@ -285,7 +285,7 @@ missing-ID snippets (accepted churn after sync merges)
 + favorite-as-one-byte + "\0" + device_id + "\0" + occurrence.to_le_bytes()
 ```
 
-`deterministic_duplicate_id` (`persistence.rs:160-190`) hashes the same
+`deterministic_duplicate_id` (`persistence.rs:159-190`) hashes the same
 fields prefixed with `"snip-it-duplicate-id-v1\0"` and the original ID.
 
 Both render as `legacy-<64 lowercase hex chars>`. The full lifecycle rules
@@ -298,7 +298,7 @@ are in [../docs/IDENTITY_CONTRACT.md](../docs/IDENTITY_CONTRACT.md).
 
 ### The content fingerprint
 
-`snippet_content_key` (`persistence.rs:105-125`) builds the occurrence
+`snippet_content_key` (`persistence.rs:104-124`) builds the occurrence
 counter key from the same field set — description, command, tags, output,
 folders, `favorite` as `"1"`/`"0"`, and `device_id` — joined by NUL.
 
@@ -336,8 +336,8 @@ pub fn ensure_library_mode(&mut self) -> SnipResult<()> {
 ```
 
 `is_single_file_mode()` is `!self.libraries_dir.exists()`
-(`manager.rs:155-157`). `ensure_library_mode` therefore **mutates**:
-`migrate_from_single_file` (`manager.rs:183-222`) creates `libraries/`,
+(`manager.rs:157-160`). `ensure_library_mode` therefore **mutates**:
+`migrate_from_single_file` (`manager.rs:186-222`) creates `libraries/`,
 copies the legacy `~/.config/snp/snippets.toml` to
 `libraries/snippets.toml`, registers it as primary, bumps `generation`, and
 saves `libraries.toml`. The original legacy file is left behind as a second,
@@ -374,11 +374,11 @@ pub fn readonly_library_sources(
 
 `readonly_library_sources` is the process-level entry point: it constructs a
 `LibraryManager` and delegates to `resolve_readonly_sources`. It performs no
-migration and creates no files or directories (`manager.rs:810-818`).
+migration and creates no files or directories (`manager.rs:930-933`).
 
 `resolve_readonly_sources` never calls `ensure_library_mode`, never creates
 directories or files, and never rewrites metadata
-(`manager.rs:250-256`). Scope semantics:
+(`manager.rs:287-297`). Scope semantics:
 
 | `library` argument | Result |
 |--------------------|--------|
@@ -389,15 +389,15 @@ directories or files, and never rewrites metadata
 
 In legacy single-file mode the resolver represents the legacy file as an
 implicit `snippets` library so normal CLI resolution keeps working
-(`manager.rs:265-282`).
+(`manager.rs:302-319`).
 
-Consumers: `commands::load_readonly_snippets` (`src/commands/mod.rs:169-189`,
+Consumers: `commands::load_readonly_snippets` (`src/commands/mod.rs:171-191`,
 used by `snp list`), `selector::resolve_selector_readonly()` (`snp get`), MCP
 `tools.rs` list/search/get.
 
 > **`snp list` was migrated by a read.** Before the fix, `snp list` resolved
-> through `get_library_path`, which calls the *mutating*
-> `ensure_library_mode()` (`src/commands/mod.rs:91-157`). On a legacy
+> through `get_library_path` (`src/commands/mod.rs:92-117`), which calls the *mutating*
+> `ensure_library_mode()` (`src/library/manager.rs:168-173`). On a legacy
 > single-file checkout a plain `snp list` created `libraries/`, copied the
 > legacy file (leaving the original behind as a second, now-inert copy),
 > wrote `libraries.toml`, and bumped the generation. `list` now resolves via
@@ -425,34 +425,34 @@ its own report types — no generic finding DSL.
 
 ### CRUD and linkage
 
-- **Migration single → multi** (`manager.rs:183-222`): copies legacy
+- **Migration single → multi** (`manager.rs:182-221`): copies legacy
   `~/.config/snp/snippets.toml` to `libraries/snippets.toml`, registers
   it as primary, bumps `generation`, saves config. Empty/missing legacy
   file is a no-op.
 - **Create**: validates name, rejects case-insensitive duplicates and
   existing files, writes `snippets = []` starter via `write_library_file`,
-  first library becomes primary (`manager.rs:376-436`).
+  first library becomes primary (`manager.rs:430-460`).
 - **Delete**: saves config *before* removing the file (crash leaves a
   recoverable orphan file, never a stale index pointer); promotes another
   library when primary is removed, preferring a server-linked one
-  (`manager.rs:442-509`). Restores the pre-delete config if file removal
+  (`manager.rs:496-565`). Restores the pre-delete config if file removal
   fails.
 - Every mutating method calls `gate_mutation()` + acquires the
   local-data lock first; `save_config()` writes `libraries.toml` via
-  `write_private_atomic` + cache invalidation (`manager.rs:797-807`).
+  `write_private_atomic` + cache invalidation (`manager.rs:912-919`).
 - `gate_mutation()` runs *before* any in-memory mutation, so a refused call
   leaves the manager clean for a retry after `snp repair`
-  (`manager.rs:666-672`).
+  (`manager.rs:782-788`).
 
 ### Config loading — fail closed
 
-`LibraryManager::new()` (`manager.rs:43-94`) parses `libraries.toml`. A
+`LibraryManager::new()` (`manager.rs:43-93`) parses `libraries.toml`. A
 **malformed** file is copied to `libraries.toml.corrupt` on a best-effort
 basis and then returns `SnipError::toml_error` — it never synthesizes a
-writable empty config (`manager.rs:58-83`). A **missing** file yields
-`LibraryConfig::default()` (`manager.rs:84-86`).
+writable empty config (`manager.rs:57-82`). A **missing** file yields
+`LibraryConfig::default()` (`manager.rs:83-86`).
 
-`LibraryManager::with_config_dir` (`manager.rs:100-142`) is the `#[cfg(test)]`
+`LibraryManager::with_config_dir` (`manager.rs:102-145`) is the `#[cfg(test)]`
 counterpart of `new()` that roots the manager at an explicit directory
 without mutating process-wide environment variables.
 
@@ -532,13 +532,13 @@ cross-library scope keyword in
 - Save path does NOT post-process `toml::to_string_pretty` — tabs,
   trailing spaces, CRLF in the golden corpus must survive verbatim.
 - Malformed library/`libraries.toml` fails closed (backup + error);
-  missing/empty files give defaults (`manager.rs:55-86`,
-  `persistence.rs:199-207`).
+  missing/empty files give defaults (`manager.rs:54-86`,
+  `persistence.rs:198-206`).
 - `output`/`folders`/`favorite` are local-only: excluded from the sync
   fingerprint, `output` not in `ProtoSnippet` (see [output.md](output.md)).
 - Library names: non-empty, ≤50 chars, no `/`, `\`, NUL, `.`/`..`, no
   `.toml` suffix, and not the reserved name `all`
-  (`model.rs:179-225`).
+  (`model.rs:245-291`).
 - Read-only surfaces resolve through `readonly_library_sources` /
   `resolve_selector_readonly` — never through `ensure_library_mode()` or
   `resolve_selector`.

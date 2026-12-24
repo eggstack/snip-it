@@ -68,7 +68,7 @@ Use custom serialize/deserialize with `#[serde(serialize_with, deserialize_with)
 
 ### Migration
 On load, if the API key is not empty and not `@keychain`
-(`migrate_plaintext_api_key`, `src/config/sync_settings.rs:353-391`):
+(`migrate_plaintext_api_key`, `src/config/sync_settings.rs:418-456`):
 1. Store it in the keychain
 2. Re-save the config with the `@keychain` marker
 3. If the keychain is unavailable, the **store** step fails, the migration

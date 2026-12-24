@@ -98,10 +98,10 @@ This ensures scripts can distinguish between `snp` infrastructure failures (exit
 
 ## Exit-Code Mapping in `main.rs`
 
-The central exit-code mapper in `src/main.rs:1091-1112` handles two paths:
+The central exit-code mapper in `src/main.rs:1083-1104` handles two paths:
 
 1. **`CliOutcome`** path: `Ok(Success)` → exit 0, `Ok(Cancelled)` → exit 4 via `outcome.exit_code()`, other outcomes → their stable codes, `Err(e)` → exit 1, except `Err(SnipError::UsageError { .. })` → exit 2.
-2. **`repair`** path: `RepairExitStatus::UnsafeOnly` → exit 10 and `PartialFailure` → exit 1 via `exit_on_repair_status` (`src/main.rs:410-421`) — there is **no** `CliOutcome` variant for exit 10, so it cannot be produced by the mapper above. `Clean`, `Repaired`, `FindingsSafe`, and `DryRun` all exit 0.
+2. **`repair`** path: `RepairExitStatus::UnsafeOnly` → exit 10 and `PartialFailure` → exit 1 via `exit_on_repair_status` (`src/main.rs:415-428`) — there is **no** `CliOutcome` variant for exit 10, so it cannot be produced by the mapper above. `Clean`, `Repaired`, `FindingsSafe`, and `DryRun` all exit 0.
 
    `FindingsSafe` means the report-only invocation (no `--apply`, no
    `--dry-run`) found only `[auto]`-repairable issues. Those are *not* unsafe

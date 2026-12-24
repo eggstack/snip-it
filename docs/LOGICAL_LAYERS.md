@@ -188,7 +188,7 @@ This is why `config/` is excluded from `SYNC_CLIENT_MODULES` in the test.
 
 ### 2. `error.rs` → `encryption` (core → sync-client)
 
-**Location:** `src/error.rs:316` — `impl From<CryptoError> for SnipError`
+**Location:** `src/error.rs:315` — `impl From<CryptoError> for SnipError`
 
 **Impact:** The core error type names a sync-client type. Accepted: `CryptoError`
 is a simple enum with no external dependencies, and the conversion is what makes

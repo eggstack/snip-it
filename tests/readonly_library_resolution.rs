@@ -1,4 +1,4 @@
-//! Plan 009 regression tests: canonical read-only library resolution.
+//! Regression tests: canonical read-only library resolution.
 //!
 //! Proves that legacy single-file, primary, named, and `all` scopes resolve
 //! through one side-effect-free path, that read-only CLI/MCP calls create no

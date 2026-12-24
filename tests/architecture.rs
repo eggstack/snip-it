@@ -11,7 +11,7 @@ use std::path::Path;
 /// These must not depend on application, CLI, sync-client, or platform modules.
 ///
 /// Entries may be files (`sort.rs`) or module directories (`library/` for
-/// `src/library/mod.rs` + siblings after Plan 010).
+/// `src/library/mod.rs` + siblings after the library module split).
 const CORE_MODULES: &[&str] = &[
     "library/",
     "sort.rs",
@@ -25,7 +25,7 @@ const CORE_MODULES: &[&str] = &[
 ///
 /// Note: `config/` is intentionally not listed. It carries a documented
 /// cross-layer call (`save_sync_settings` → `crate::clipboard::...`) that
-/// predates Plan 010; adding it here would fail on that known exception.
+/// predates the library module split; adding it here would fail on that known exception.
 const SYNC_CLIENT_MODULES: &[&str] = &["sync.rs", "sync_commands.rs", "encryption.rs"];
 
 /// Modules that are forbidden imports from the Core layer.
@@ -160,7 +160,7 @@ fn internal_modules_are_not_pub_in_lib_rs() {
     );
 }
 
-/// Plan 014: `snp` self-update HTTP is handled in-process through
+/// The `snp` self-update HTTP is handled in-process through
 /// eggfetch-core, so `src/update.rs` must not shell out to an external
 /// `curl` executable (the updater works with no `curl` on PATH). The
 /// remaining subprocess uses there are Cargo, Homebrew, candidate
@@ -239,8 +239,8 @@ fn find_module_level_dead_code_suppression(source: &str) -> Option<(usize, Strin
     })
 }
 
-/// Plan 001 (maintenance consolidation): no module may carry a module-level
-/// `#![allow(dead_code)]` suppression. A file-wide suppression would hide
+/// No module may carry a module-level `#![allow(dead_code)]` suppression.
+/// A file-wide suppression would hide
 /// dead code from the compiler for the whole module, which is exactly how the
 /// dead subsystems this plan removes stayed invisible.
 #[test]
@@ -303,12 +303,12 @@ fn never_called() {}
     );
 }
 
-/// Plan 017 adopted the lean `standard-http1 + redirects` profile on
+/// The updater uses the lean `standard-http1 + redirects` profile on
 /// `eggfetch-core =0.2.0`; its exact pin is now `=0.4.0` and must match
 /// the manifest assertion below. The `snp` updater stays on the lean profile,
 /// delegates redirect traversal to `RedirectPolicy::strict`, and uses native
-/// `Timeout.total` for the logical request/body deadline. The superseded
-/// Plan 014/015 manual redirect loop and duplicate outer Tokio timeout must not return.
+/// `Timeout.total` for the logical request/body deadline. A manual redirect
+/// loop and duplicate outer Tokio timeout must not return.
 #[test]
 fn snp_updater_pins_lean_eggfetch_profile() {
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();

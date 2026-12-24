@@ -467,8 +467,8 @@ the temp file; they differ in **fsync** behavior:
 | `RecoverableMetadata` | no | best-effort (warns, continues) |
 
 > **Windows hazard.** `parent_dir_sync_durable` returns `Err` on non-Unix
-> (`src/utils/atomic.rs:180-186`), and `atomic_replace` calls
-> `sync_parent_dir` unconditionally (`src/utils/atomic.rs:434`). So on Windows
+> (`src/utils/atomic.rs:376-461`), and `atomic_replace` calls
+> `sync_parent_dir` unconditionally (`src/utils/atomic.rs:216`). So on Windows
 > an `atomic_replace` with a durable class **replaces the target and then
 > returns an error** — and never returns the `AtomicWriteReport`. A caller that
 > treats `Err` as "not written" is wrong on Windows.
@@ -508,10 +508,10 @@ in `src/sync_commands.rs`) carries only `id`, `description`, `command`, `tags`,
 **This is the CLIENT rule, and it is the only place it holds.** The server
 uses a *different* rule: a SQL last-write-wins upsert on
 `(updated_at, device_id, command, description)` with no SHA-256, where
-`deleted` is an ordinary column (`snip-sync/src/db.rs:729-733`). A newer live
+`deleted` is an ordinary column (`snip-sync/src/db.rs:1028-1046`). A newer live
 row therefore **overwrites a tombstone on the server** — the server does not
 guarantee no resurrection. The no-resurrection guarantee lives in the client's
-`choose_version` (`src/sync_commands.rs:1199`), so it only holds if the client
+`choose_version` (`src/sync_commands.rs:1423`), so it only holds if the client
 re-merges locally. See [server.md](server.md) and [sync.md](sync.md).
 
 ### The delta cursor is server-assigned, not client-chosen
@@ -542,9 +542,8 @@ rows as an unmigrated one for the first sync.
 
 Existing databases are migrated in place (`migrate_snippet_visible_at`), and
 the protocol is unchanged, so old and new clients interoperate in both
-directions. See
-[ADR-0001](../plans/adrs/ADR-0001-sync-delta-cursor.md) for the remaining
-second-granularity wart.
+directions. The remaining second-granularity wart is a known limitation of
+the delta cursor.
 
 ### Server `snippets.id` is global, and a cross-library push is dropped
 
@@ -665,7 +664,7 @@ command mutates
         └─ schedule_sync()  → debounce → spawn detached worker
 ```
 
-The journal state machine (`src/transaction.rs:307-354`) has nine variants —
+The journal state machine (`src/transaction.rs:307-352`) has nine variants —
 `Prepared`, `BackupsDurable`, `Committing`, `CommittedLocal`, `Committed`,
 `RollingBack`, `RolledBack`, `CleaningUp`, `Failed` — with two live paths:
 

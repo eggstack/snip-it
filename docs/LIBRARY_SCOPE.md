@@ -14,18 +14,18 @@
 | Path | Entry point | Understands `"all"`? | Used by |
 |------|-------------|----------------------|----------|
 | Selector path | `selector::LibraryScope::from_filter_arg` / `from_owned_arg` (`src/selector.rs:65-76`) | **Yes** → `LibraryScope::AllLibraries` | `snp get` (via `exact_selector`), exact-mode `run`/`clip`/`edit`, MCP `snippet_get` |
-| Read-only path | `library::readonly_library_sources` (`src/library/manager.rs:932`) → `LibraryManager::resolve_readonly_sources` (`src/library/manager.rs:295-336`) | **Yes** — resolves to every configured library | `snp list` (via `commands::load_readonly_snippets`), MCP `snippets_list` / `snippets_search` |
-| Single-library path | `commands::get_library_path` (`src/commands/mod.rs:92-118`) | **No** — `get_library_by_filename("all")` returns `library_not_found` | `snp new`, `snp edit`, `snp sync`, and the interactive selector (`snp search`, `snp select`) |
+| Read-only path | `library::readonly_library_sources` (`src/library/manager.rs:930`) → `LibraryManager::resolve_readonly_sources` (`src/library/manager.rs:298-339`) | **Yes** — resolves to every configured library | `snp list` (via `commands::load_readonly_snippets`), MCP `snippets_list` / `snippets_search` |
+| Single-library path | `commands::get_library_path` (`src/commands/mod.rs:93-117`) | **No** — `get_library_by_filename("all")` returns `library_not_found` | `snp new`, `snp edit`, `snp sync`, and the interactive selector (`snp search`, `snp select`) |
 
 There are **two independent** definitions of the keyword, and they agree:
 
 - The selector path matches the literal `"all"` in
   `LibraryScope::from_filter_arg` (`src/selector.rs:65-71`).
 - The read-only path matches the literal `"all"` on its own, in
-  `LibraryManager::resolve_readonly_sources` (`src/library/manager.rs:299`);
+  `LibraryManager::resolve_readonly_sources` (`src/library/manager.rs:298-339`);
   it does **not** consume `LibraryScope::from_filter_arg`.
 
-Both are unit-tested (`src/selector.rs:1116-1131`, `src/library/tests.rs:495`).
+Both are unit-tested (`src/selector.rs:1112-1127`, `src/library/tests.rs:495`).
 A command that wants cross-library support must route through one of those
 two; adding `"all"` handling to `get_library_path` would fork the rule a third
 time.
@@ -56,7 +56,7 @@ snp get --library work --query deploy
 
 The name is matched against library filenames **exactly** (case-sensitive):
 `get_library_by_filename` compares `meta.filename == name`
-(`src/library/manager.rs:269-273`). If the library does not exist, the command
+(`src/library/manager.rs:271-277`). If the library does not exist, the command
 exits with an error.
 
 ### All Libraries (`--library all`)
@@ -86,7 +86,7 @@ A library has **two** identifiers, and they are not interchangeable:
 - The **filename stem** (`my-work` from `~/.config/snp/libraries/my-work.toml`)
   is the local name. It is what `--library` matches and what `snp library list`
   prints.
-- The **library ID** (`LibraryMeta.library_id`, `src/library/model.rs:80-90`)
+- The **library ID** (`LibraryMeta.library_id`, `src/library/model.rs:46-49`)
   is the **server-side** library ID. It is assigned when the library is linked
   to a sync server and is **empty** until then. It is the value reported as
   `library_id` in `snp get --json` and used in sync status and server-side
@@ -102,7 +102,7 @@ A library has **two** identifiers, and they are not interchangeable:
 | `--library <name>` | Match by filename exactly (case-sensitive), error if not found |
 | `--library all` (selector or read-only path) | Union of all visible libraries |
 | `--library all` (single-library path) | Error: `library_not_found` — the keyword is reserved, so this reads as "does not exist" |
-| Primary library not set | Error `No primary library` with the guidance `Create a library with 'snp library create <name>'` (`src/selector.rs:687-693`) |
+| Primary library not set | Error `No primary library` with the guidance `Create a library with 'snp library create <name>'` (`src/selector.rs:683-689`) |
 
 ---
 
@@ -111,8 +111,8 @@ A library has **two** identifiers, and they are not interchangeable:
 When `--library all` is used with a selector-based command, every match from
 every visible library is collected and then sorted deterministically by
 **library name → description → snippet ID** (`selector::sort_matches` inside
-`selector::finish_aggregate`, `src/selector.rs:574-582`,
-`src/selector.rs:591-626`). The `--resolution` policy then decides what
+`selector::finish_aggregate`, `src/selector.rs:587-622`,
+`src/selector.rs:587-622`). The `--resolution` policy then decides what
 happens:
 
 - **`unique` (default)**: more than one match is **ambiguous**, not "the first
@@ -137,21 +137,21 @@ and MCP `snippets_search` score the merged set globally and therefore order by
 **global relevance** (`sort::rank_snippets` with `SnippetSort::Relevance`),
 not by library name. The selector family resolves per library; the merged
 family merges first. Within a single library the two orders coincide. See the
-doc comment on `selector::sort_matches` (`src/selector.rs:565-570`).
+doc comment on `selector::sort_matches` (`src/selector.rs:555-578`).
 
 ---
 
 ## Machine-Output Library Identity
 
 - `snp get --json` always includes `library` and `library_id`
-  (`GetJsonOutput`, `src/commands/get_cmd.rs:67-77`), including when the scope
+  (`GetJsonOutput`, `src/commands/get_cmd.rs:68-77`), including when the scope
   came from the match itself. `library` is the filename stem; `library_id` is
   the server-side library ID and is empty for a library that is not
   sync-linked.
 - `snp list --json` emits exactly `description`, `command`, `output`, `tags`,
-  `folders`, `favorite` — **no `library` field** (`src/commands/list_cmd.rs:163-170`).
+  `folders`, `favorite` — **no `library` field** (`src/commands/list_cmd.rs:162-169`).
 - `snp list --csv` uses the same six columns; there is **no `library` column**
-  (`src/commands/list_cmd.rs:184`).
+  (`src/commands/list_cmd.rs:183`).
 
 Because `list` never reports a source library, it has no library identity in its
 output even when `--library all` concatenates several libraries.
@@ -177,7 +177,7 @@ output even when `--library all` concatenates several libraries.
 - `LibraryManager::create_library` stores the name **as given**; it does not
   lowercase it or convert spaces to hyphens. Duplicate detection at creation
   time is case-insensitive, so `Work` and `work` cannot both exist
-  (`src/library/manager.rs:439-448`).
+  (`src/library/manager.rs:459-468`).
 - Name **creation** is validated, not normalized: `validate_library_name`
   rejects empty names, names over 50 characters, path separators, a `.toml`
   suffix, and the reserved `all`

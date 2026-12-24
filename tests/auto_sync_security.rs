@@ -1,6 +1,6 @@
 //! Auto-sync security and privacy audit tests.
 //!
-//! Covers Workstream H (Security and Privacy Audit).
+//! Covers the security and privacy audit.
 
 mod support;
 

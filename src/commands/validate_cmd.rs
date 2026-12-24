@@ -159,7 +159,6 @@ fn validate_library(
         return;
     }
 
-    // Check for TOML parse errors via the raw parser
     let snippets: Snippets = match toml::from_str(&raw_content) {
         Ok(s) => s,
         Err(e) => {
@@ -180,7 +179,6 @@ fn validate_library(
     let active_snippets: Vec<&Snippet> = snippets.snippets.iter().collect();
     report.total_snippets += active_snippets.len();
 
-    // c. Duplicate snippet IDs
     let mut id_counts: HashMap<&str, usize> = HashMap::new();
     for s in &active_snippets {
         if !s.id.is_empty() {
@@ -221,7 +219,6 @@ fn validate_library(
         }
     }
 
-    // e. Empty commands / descriptions
     for s in &active_snippets {
         if s.command.trim().is_empty() {
             diags(
@@ -311,7 +308,6 @@ fn validate_library(
         );
     }
 
-    // g. Exact duplicate entries (same description + command)
     let mut seen_pairs: HashSet<(&str, &str)> = HashSet::new();
     for s in &active_snippets {
         let pair = (s.description.as_str(), s.command.as_str());
@@ -333,7 +329,6 @@ fn validate_library(
         }
     }
 
-    // Check for backup file creation success (verify .toml.bak or .toml.corrupt.bak not present)
     let corrupt_bak = lib_path.with_extension("toml.corrupt.bak");
     if corrupt_bak.exists() {
         diags(
@@ -361,7 +356,6 @@ fn validate_library(
 fn validate_index(report: &mut ValidationReport, scan: &LibraryScan, _strict: bool) {
     let inspection = scan;
 
-    // h. Check library index references to missing files
     for (name, expected_path) in &inspection.missing_files {
         diags(
             report,
@@ -378,7 +372,6 @@ fn validate_index(report: &mut ValidationReport, scan: &LibraryScan, _strict: bo
         );
     }
 
-    // i. Orphaned library files (files in libraries/ not in index)
     for path in &inspection.orphan_files {
         let stem = path
             .file_stem()
@@ -399,7 +392,6 @@ fn validate_index(report: &mut ValidationReport, scan: &LibraryScan, _strict: bo
         );
     }
 
-    // j. Invalid primary library (missing or nonexistent)
     match &inspection.primary {
         crate::library::PrimaryState::FileMissing { name, path } => {
             diags(
@@ -446,7 +438,6 @@ fn validate_index(report: &mut ValidationReport, scan: &LibraryScan, _strict: bo
 /// commands classify the same usage state consistently; rendering into
 /// [`ValidationDiagnostic`] stays local to `validate`.
 fn validate_usage(report: &mut ValidationReport, scan: &LibraryScan) {
-    // k. Orphaned usage entries
     let usage_index = UsageIndex::load();
     if usage_index.entries().is_empty() {
         return;
@@ -503,7 +494,6 @@ fn validate_usage(report: &mut ValidationReport, scan: &LibraryScan) {
 
 /// Validate permissions on sensitive config files.
 fn validate_permissions(report: &mut ValidationReport, _strict: bool) {
-    // l. Insecure permissions on sensitive files
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -661,18 +651,14 @@ pub fn run(library: Option<String>, strict: bool, json: bool) -> SnipResult<CliO
 
     report.total_libraries = scan.sources.len();
 
-    // a. Validate each library
     for source in &scan.sources {
         validate_library(&mut report, &source.name, &source.path, strict);
     }
 
-    // h, i, j. Validate index cross-references
     validate_index(&mut report, &scan, strict);
 
-    // k. Validate orphaned usage entries
     validate_usage(&mut report, &scan);
 
-    // l. Validate file permissions
     validate_permissions(&mut report, strict);
 
     // Strict mode: elevate warnings to errors for designated codes
@@ -690,7 +676,6 @@ pub fn run(library: Option<String>, strict: bool, json: bool) -> SnipResult<CliO
         }
     }
 
-    // Output report
     if json {
         let json_str = serde_json::to_string_pretty(&report).map_err(|e| {
             SnipError::runtime_error("Failed to serialize report", Some(&e.to_string()))

@@ -54,7 +54,7 @@ pub struct StatusSnapshot {
 
 | Type | Fields | Source |
 |------|--------|--------|
-| `LocalSummary` | `libraries: usize`, `snippets: usize`, `primary_library: Option<String>` | `capture_local_summary()` (`src/status_snapshot.rs:541-568`) |
+| `LocalSummary` | `libraries: usize`, `snippets: usize`, `primary_library: Option<String>` | `capture_local_summary()` (`src/status_snapshot.rs:552-579`) |
 | `SyncSummary` | `configuration: SyncConfigurationState`, `top_level: TopLevelSyncState` | `src/status_snapshot.rs:47-50` |
 | `PendingSummary` | `state: PendingStateView` | `src/status_snapshot.rs:80-82` |
 | `AttemptSummary` | `state: AttemptStateView`, `last_attempt_generation`, `last_attempt_at_unix_ms`, `last_success_at_unix_ms`, `last_failure_class`, `consecutive_failures`, `next_attempt_at_unix_ms`, `attention_required`, `message` | `src/status_snapshot.rs:95-105` |
@@ -66,24 +66,24 @@ pub struct StatusSnapshot {
 
 ## `TopLevelSyncState` — all 8 variants
 
-Derived by `derive_top_level` (`src/status_snapshot.rs:332-379`). The
+Derived by `derive_top_level` (`src/status_snapshot.rs:343-390`). The
 precedence below is the evaluation order in the code — the first matching
 branch wins.
 
 | # | Variant | Payload | Exact meaning | Produced at |
 |---|---------|---------|---------------|-------------|
-| 1 | `CorruptOrInaccessible` | — | The pending marker could not be parsed or could not be read. Wins over everything, including a live worker. | `src/status_snapshot.rs:338-343` |
-| 2 | `LiveExecution { pid, started_at_unix_ms }` | PID + start time of the process owning `auto-sync-execution.lock` | A sync is running right now (detached worker, foreground `snp sync`, explicit `--sync`, or cron). | `:345-354` |
-| 3 | `PendingAttentionRequired` | — | Pending work exists **and** the last attempt set `attention_required` (deferred config error, local failure, or ≥ 3 consecutive internal failures). Needs operator action. | `:356-359` |
-| 4 | `PendingRetryBackoff { next_attempt_at_unix_ms }` | when the next attempt becomes eligible | Pending work exists, no attention flag, and the durable backoff window has not elapsed. | `:360-367` |
-| 5 | `PendingAwaitingScheduling` | — | Pending work exists and is neither in backoff nor flagged for attention — it is waiting to be scheduled or is being scheduled now. | `:368` |
-| 6 | `ConfiguredAndCurrent` | — | Sync is configured, no pending work, no live worker: nothing to do. | `:372` |
-| 7 | `ConfiguredAutoSyncDisabled` | — | Sync is configured but auto-sync is off. Manual sync still works. | `:373-375` |
+| 1 | `CorruptOrInaccessible` | — | The pending marker could not be parsed or could not be read. Wins over everything, including a live worker. | `src/status_snapshot.rs:349-354` |
+| 2 | `LiveExecution { pid, started_at_unix_ms }` | PID + start time of the process owning `auto-sync-execution.lock` | A sync is running right now (detached worker, foreground `snp sync`, explicit `--sync`, or cron). | `src/status_snapshot.rs:356-365` |
+| 3 | `PendingAttentionRequired` | — | Pending work exists **and** the last attempt set `attention_required` (deferred config error, local failure, or ≥ 3 consecutive internal failures). Needs operator action. | `src/status_snapshot.rs:367-370` |
+| 4 | `PendingRetryBackoff { next_attempt_at_unix_ms }` | when the next attempt becomes eligible | Pending work exists, no attention flag, and the durable backoff window has not elapsed. | `src/status_snapshot.rs:371-378` |
+| 5 | `PendingAwaitingScheduling` | — | Pending work exists and is neither in backoff nor flagged for attention — it is waiting to be scheduled or is being scheduled now. | `src/status_snapshot.rs:379` |
+| 6 | `ConfiguredAndCurrent` | — | Sync is configured, no pending work, no live worker: nothing to do. | `src/status_snapshot.rs:383` |
+| 7 | `ConfiguredAutoSyncDisabled` | — | Sync is configured but auto-sync is off. Manual sync still works. | `src/status_snapshot.rs:384-386` |
 | 8 | `NotConfigured` | — | No sync account, or `sync.toml` failed to load. Both `NotConfigured` and `LoadFailed` configuration states map here. | `:376-377` |
 
 ### Configuration state
 
-`SyncConfigurationState` has four variants (`src/status_snapshot.rs:38-44`):
+`SyncConfigurationState` has four variants (`src/status_snapshot.rs:39-44`):
 `Configured`, `ConfiguredAutoSyncDisabled`, `NotConfigured`, `LoadFailed`.
 `LoadFailed` is produced when `config::load_sync_settings()` returns an error
 (`src/status_snapshot.rs:201-215`) and is reported separately as the
@@ -92,14 +92,14 @@ branch wins.
 
 ## Pending state view
 
-`PendingStateView` has four variants (`src/status_snapshot.rs:64-77`):
+`PendingStateView` has four variants (`src/status_snapshot.rs:65-77`):
 
 | Variant | Payload | Meaning | Produced at |
 |---------|---------|---------|-------------|
 | `Pending { generation, created_at_unix_ms }` | generation + creation time | A pending marker exists and is well-formed. | `src/status_snapshot.rs:223-226` |
 | `None` | — | No pending marker (`PendingError::NotFound`). | `:227` |
-| `Corrupt { reason_code }` | machine-readable reason | The marker exists but failed to parse, failed its CRC32 integrity check, or is otherwise unusable. Reason codes: `integrity_or_parse_failure` (integrity mismatch **or** an explicit corrupt marker), `deserialization_failure`, `serialization_failure`. | `:228-232`, `:236-238`, `:242-244` |
-| `Inaccessible { reason_code }` | machine-readable reason | The marker could not be read. Reason codes: `io_error`, `lock_contention`, `scheduling_failure`. | `:233-235`, `:239-241`, `:245-247` |
+| `Corrupt { reason_code }` | machine-readable reason | The marker exists but failed to parse, failed its CRC32 integrity check, or is otherwise unusable. Reason codes: `integrity_or_parse_failure` (integrity mismatch **or** an explicit corrupt marker), `deserialization_failure`, `serialization_failure`. | `src/status_snapshot.rs:417-423`, `:236-238`, `:242-244` |
+| `Inaccessible { reason_code }` | machine-readable reason | The marker could not be read. Reason codes: `io_error`, `lock_contention`, `scheduling_failure`. | `src/status_snapshot.rs:424-431`, `:239-241`, `:245-247` |
 
 Reason codes come from the `PendingError` variant
 (`src/status_snapshot.rs:217-249`), **not** from the variant names — the
@@ -119,7 +119,7 @@ It never mutates or clears anything.
 
 ## Attempt state view
 
-`AttemptStateView` has six variants (`src/status_snapshot.rs:84-92`):
+`AttemptStateView` has six variants (`src/status_snapshot.rs:85-92`):
 `NeverAttempted`, `Succeeded`, `RetryScheduled`, `Deferred`, `AttentionRequired`,
 `Corrupt`.
 
@@ -144,13 +144,13 @@ synthesises `NeverAttempted` (`:165-168`).
 
 ## Execution (lock) state view
 
-`ProcessStateView` has five variants (`src/status_snapshot.rs:107-114`):
+`ProcessStateView` has five variants (`src/status_snapshot.rs:108-114`):
 `Idle`, `Live { pid, started_at_unix_ms }`, `DeadStale { pid }`, `Malformed`,
 `Inaccessible`.
 
-`execution_state_view` (`src/status_snapshot.rs:282-286`) inspects both lock
+`execution_state_view` (`src/status_snapshot.rs:293-297`) inspects both lock
 files and returns `(execution_lock, worker_lock)`. `inspect_execution_lock`
-(`:288-308`) and `inspect_worker_lock` (`:310-330`) parse the lock file's TOML
+(`src/status_snapshot.rs:299-319`) and `inspect_worker_lock` (`:321-341`) parse the lock file's TOML
 metadata and probe liveness:
 
 - Metadata parses and the PID is alive → `Live { pid, started_at_unix_ms }`.
@@ -179,7 +179,7 @@ full lock inventory and acquisition order.
 
 ## The durable attempt status file (`auto-sync-status.toml`)
 
-Written by `auto_sync::status::write_status` (`src/auto_sync/status.rs:153-183`)
+Written by `auto_sync::status::write_status` (`src/auto_sync/status.rs:152-181`)
 after every attempt, success or failure. Path: `status_path(state_dir)`
 (`src/auto_sync/status.rs:91`), schema version `1`
 (`src/auto_sync/status.rs:23`).
@@ -216,25 +216,25 @@ Field semantics (`AutoSyncStatus`, `src/auto_sync/status.rs:34-67`):
 | `next_attempt_at_unix_ms` | When the next attempt becomes eligible; `0` = no backoff |
 | `executor_exit_code` | Exit code of the attempt; the detached worker uses `-1` ("no executor process") |
 | `attention_required` | Operator attention needed |
-| `message` | Bounded, sanitised, secret-free human message (≤ 512 chars, control characters stripped, secrets redacted — `src/auto_sync/status.rs:291-298`) |
-| `config_fingerprint` | Secret-free hash of the sync-relevant config (`server_url`, `enabled`, `auto_sync`, `sync_direction`, `credential_revision`); used to release a deferred failure when the config changes (`src/auto_sync/status.rs:319-329`). Computed with `DefaultHasher`, so the value is **not stable across Rust toolchain releases** — only the equality comparison matters. |
-| `integrity` | `u32` CRC32 over every behaviour-driving field **except** `message` (informational only) (`src/auto_sync/status.rs:186-216`) |
+| `message` | Bounded, sanitised, secret-free human message (≤ 512 chars, control characters stripped, secrets redacted — `src/auto_sync/status.rs:289-296`) |
+| `config_fingerprint` | Secret-free hash of the sync-relevant config (`server_url`, `enabled`, `auto_sync`, `sync_direction`, `credential_revision`); used to release a deferred failure when the config changes (`src/auto_sync/status.rs:317-327`). Computed with `DefaultHasher`, so the value is **not stable across Rust toolchain releases** — only the equality comparison matters. |
+| `integrity` | `u32` CRC32 over every behaviour-driving field **except** `message` (informational only) (`src/auto_sync/status.rs:184-214`) |
 
 Write properties: atomic (temp file + rename + directory fsync,
 `DurableUserData`), bounded to 8192 bytes, 0o600 on Unix, and **write failure
 is logged but never propagated** — status is best-effort and a failed status
-write never clears pending (`src/auto_sync/status.rs:8-10`, `:149-152`).
+write never clears pending (`src/auto_sync/status.rs:8-10`, `:148-151`).
 
-`record_success` (`src/auto_sync/status.rs:219-247`) resets
+`record_success` (`src/auto_sync/status.rs:217-245`) resets
 `consecutive_failures` to 0, clears `next_attempt_at_unix_ms`, clears
 `attention_required`, and clears `last_failure_class`. `record_failure`
-(`:250-285`) writes the class, the count, the next-attempt timestamp, and sets
+(`:248-283`) writes the class, the count, the next-attempt timestamp, and sets
 `attention_required` when the class is deferred (`Configuration`), is
 `LocalFailure`, or is `Internal` with `consecutive_failures >= 3`.
 
 Both tolerate a corrupt status file: they log a warning and start from
-`AutoSyncStatus::default()` rather than failing (`src/auto_sync/status.rs:225-234`,
-`:257-266`).
+`AutoSyncStatus::default()` rather than failing (`src/auto_sync/status.rs:223-232`,
+`:255-264`).
 
 ### `consecutive_failures` and backoff state
 
@@ -247,23 +247,23 @@ state**; they are what make a failing auto-sync back off instead of hot-looping.
   status file, `+1`, or `1` when the status is missing or corrupt.
 - `schedule_sync` reads `next_attempt_at_unix_ms` and returns
   `DeferredUntil(t)` while `now < t` — except for `Caller::ExplicitRetry`,
-  which bypasses the wait (`src/auto_sync/schedule.rs:83-93`).
+  which bypasses the wait (`src/auto_sync/schedule.rs:81-91`).
 - Backoff schedule (`src/auto_sync/policy.rs:146-158`): 5 s → 15 s → 30 s →
   60 s → exponential, capped at 15 min, plus 0–20 % jitter.
 - `attention_required` short-circuits the schedule: `schedule_sync` returns
   `RequiresAttention(class)` for a non-retryable disposition instead of
-  spawning (`src/auto_sync/schedule.rs:98-122`).
+  spawning (`src/auto_sync/schedule.rs:96-120`).
 - A **configuration** change releases a deferral: the stored
   `config_fingerprint` is compared with the current one, and a mismatch clears
   `attention_required` and resets `consecutive_failures` to 0 so a new attempt
-  is permitted (`src/auto_sync/status.rs:338-378`). That release path takes a
+  is permitted (`src/auto_sync/status.rs:336-376`). That release path takes a
   **non-blocking `try_acquire`** of the execution lock first, so it never
-  competes with a running worker (`src/auto_sync/status.rs:339-345`).
+  competes with a running worker (`src/auto_sync/status.rs:337-343`).
 - `snp sync clear-failure` (alias `f`) resets `attention_required`,
   `consecutive_failures`, and `next_attempt_at_unix_ms` **without discarding
-  pending intent** (`src/commands/sync_cmd.rs:611-634`).
+  pending intent** (`src/commands/sync_cmd.rs:628-651`).
 - `snp sync discard-pending [--force] [--generation N]` removes the pending
-  intent instead (`src/commands/sync_cmd.rs:636-705`).
+  intent instead (`src/commands/sync_cmd.rs:653-722`).
 
 ### How status relates to the pending marker
 
@@ -318,7 +318,7 @@ pub enum PreflightError {
 | Marker unparseable / CRC mismatch | `Failed { class: LocalFailure }` | `record_sync_failure` | `attention_required = true` — operator action needed |
 
 Classification is `failure_class_for_pending_error`
-(`src/auto_sync/worker.rs:357-374`): `Io`/`Lock` → `Transient`;
+(`src/auto_sync/worker.rs:363-380`): `Io`/`Lock` → `Transient`;
 `Deserialize`/`IntegrityMismatch`/`Corrupted` → `LocalFailure`; anything else →
 `Internal`. The generation attributed to the failure is
 `UNKNOWN_PENDING_GENERATION` (`0`) when the marker's own generation cannot be
@@ -345,24 +345,24 @@ even when no worker has run yet.
 
 ## Diagnostic codes
 
-`collect_diagnostics` (`src/status_snapshot.rs:381-510`) emits **12** codes.
+`collect_diagnostics` (`src/status_snapshot.rs:392-521`) emits **12** codes.
 Each is produced only in `status_snapshot.rs` and consumed only in
 `doctor_cmd.rs` (dotted renames) and `status_cmd.rs` (rendering).
 
-| Code | Severity | Produced when | Produced at | Doctor code (consumed at `src/commands/doctor_cmd.rs:70-134`) |
+| Code | Severity | Produced when | Produced at | Doctor code (consumed at `src/commands/doctor_cmd.rs:70-133`) |
 |------|----------|---------------|-------------|------------------------------------------------------------------------|
-| `CONFIG_LOAD_FAILED` | Error (Warning under `--compatibility`) | `sync.toml` failed to load | `src/status_snapshot.rs:386-391` | `sync.config.load_failed` (`doctor_cmd.rs:72-75`) |
-| `NOT_CONFIGURED` | Info | No sync account configured | `:394-399` | `sync.config.not_configured` (`doctor_cmd.rs:76-79`) |
-| `PENDING_CORRUPT` | Error | Pending marker failed to parse or failed its CRC32 | `:406-411` | `sync.pending.corrupt` (`doctor_cmd.rs:80`) |
-| `PENDING_INACCESSIBLE` | Warning | Pending marker could not be read | `:414-419` | `sync.pending.inaccessible` (`doctor_cmd.rs:81-84`) |
-| `EXECUTION_LOCK_STALE` | Warning | `auto-sync-execution.lock` names a provably dead PID | `:426-431` | `sync.execution.dead_stale` (`doctor_cmd.rs:85-88`) |
-| `EXECUTION_LOCK_MALFORMED` | Warning | Execution lock metadata unparseable | `:434-439` | `sync.execution.malformed` (`doctor_cmd.rs:89-92`) |
-| `EXECUTION_LOCK_INACCESSIBLE` | Warning | Execution lock file unreadable | `:442-447` | `sync.execution.malformed` (`doctor_cmd.rs:93-96`) |
-| `WORKER_LOCK_STALE` | Warning | `auto-sync-worker.lock` names a provably dead PID | `:454-459` | `sync.worker_lock.dead_stale` (`doctor_cmd.rs:97-100`) |
-| `WORKER_LOCK_MALFORMED` | Warning | Worker lock metadata unparseable | `:462-467` | `sync.worker_lock.malformed` (`doctor_cmd.rs:101-104`) |
-| `WORKER_LOCK_INACCESSIBLE` | Warning | Worker lock file unreadable | `:470-475` | `sync.worker_lock.malformed` (`doctor_cmd.rs:105-108`) |
-| `ATTENTION_REQUIRED` | Error | The last attempt set `attention_required` | `:482-490` | `sync.attention.*` (`doctor_cmd.rs:113-132`) |
-| `STATUS_CORRUPT` | Error | `auto-sync-status.toml` failed its CRC32 check | `:493-498` | `sync.status.corrupt` (`doctor_cmd.rs:109-112`) |
+| `CONFIG_LOAD_FAILED` | Error (Warning under `--compatibility`) | `sync.toml` failed to load | `src/status_snapshot.rs:399-404` | `sync.config.load_failed` (`doctor_cmd.rs:72-75`) |
+| `NOT_CONFIGURED` | Info | No sync account configured | `src/commands/doctor_cmd.rs:76-79` | `sync.config.not_configured` (`doctor_cmd.rs:76-79`) |
+| `PENDING_CORRUPT` | Error | Pending marker failed to parse or failed its CRC32 | `src/commands/doctor_cmd.rs:80` | `sync.pending.corrupt` (`doctor_cmd.rs:80`) |
+| `PENDING_INACCESSIBLE` | Warning | Pending marker could not be read | `src/commands/doctor_cmd.rs:81-84` | `sync.pending.inaccessible` (`doctor_cmd.rs:81-84`) |
+| `EXECUTION_LOCK_STALE` | Warning | `auto-sync-execution.lock` names a provably dead PID | `src/commands/doctor_cmd.rs:85-88` | `sync.execution.dead_stale` (`doctor_cmd.rs:85-88`) |
+| `EXECUTION_LOCK_MALFORMED` | Warning | Execution lock metadata unparseable | `src/commands/doctor_cmd.rs:89-92` | `sync.execution.malformed` (`doctor_cmd.rs:89-92`) |
+| `EXECUTION_LOCK_INACCESSIBLE` | Warning | Execution lock file unreadable | `src/commands/doctor_cmd.rs:93-96` | `sync.execution.malformed` (`doctor_cmd.rs:93-96`) |
+| `WORKER_LOCK_STALE` | Warning | `auto-sync-worker.lock` names a provably dead PID | `src/commands/doctor_cmd.rs:97-100` | `sync.worker_lock.dead_stale` (`doctor_cmd.rs:97-100`) |
+| `WORKER_LOCK_MALFORMED` | Warning | Worker lock metadata unparseable | `src/commands/doctor_cmd.rs:101-104` | `sync.worker_lock.malformed` (`doctor_cmd.rs:101-104`) |
+| `WORKER_LOCK_INACCESSIBLE` | Warning | Worker lock file unreadable | `src/commands/doctor_cmd.rs:105-108` | `sync.worker_lock.malformed` (`doctor_cmd.rs:105-108`) |
+| `ATTENTION_REQUIRED` | Error | The last attempt set `attention_required` | `src/status_snapshot.rs:492-502` | `sync.attention.*` (`doctor_cmd.rs:113-131`) |
+| `STATUS_CORRUPT` | Error | `auto-sync-status.toml` failed its CRC32 check | `src/status_snapshot.rs:503-510` | `sync.status.corrupt` (`doctor_cmd.rs:109-112`) |
 
 Notes for auditors:
 
@@ -370,17 +370,17 @@ Notes for auditors:
   doctor code** — the doctor vocabulary has no separate "inaccessible" lock
   code.
 - The diagnostics are **sorted by severity, then by code**
-  (`src/status_snapshot.rs:503-507`), so `Error` entries come first.
+  (`src/status_snapshot.rs:514-518`), so `Error` entries come first.
 - `ATTENTION_REQUIRED` is mapped by **message substring**, not by a structured
   field: `authentication` → `sync.attention.authentication`, `configuration` →
   `sync.attention.configuration`, `credential` →
   `sync.attention.credential_store`, `conflict` → `sync.attention.conflict`,
   `partial` → `sync.attention.partial`, `local` →
   `sync.attention.local_persistence`, and the fallback is
-  `sync.attention.configuration` (`src/commands/doctor_cmd.rs:113-132`).
+  `sync.attention.configuration` (`src/commands/doctor_cmd.rs:113-131`).
   **In practice the snapshot only reaches two of those six distinct codes.** The
   message is built as `"Sync requires attention: {last_failure_class}"`
-  (`src/status_snapshot.rs:485-488`) and `last_failure_class` is always one of
+  (`src/status_snapshot.rs:496-499`) and `last_failure_class` is always one of
   the four `FailureClass::as_code()` values (`transient`, `configuration`,
   `local_failure`, `internal`). So:
   `configuration` → `sync.attention.configuration`;
@@ -392,9 +392,9 @@ Notes for auditors:
   another caller of the doctor report.
 - The doctor report always carries a summary entry `compat.sync.checked`
   (Info) whose message is the debug-formatted `TopLevelSyncState`
-  (`src/commands/doctor_cmd.rs:168-177`).
+  (`src/commands/doctor_cmd.rs:167-176`).
 - Under `--compatibility`, `CONFIG_LOAD_FAILED` is downgraded from Error to
-  Warning (`src/commands/doctor_cmd.rs:136-148`).
+  Warning (`src/commands/doctor_cmd.rs:135-147`).
 
 ## Rendering (`snp status`)
 
@@ -413,7 +413,7 @@ Action: retry eligible at 2025-01-15 10:35:00
 Logs: /Users/user/.local/share/snp/logs
 ```
 
-- The `Sync:` line is `format_sync_line` (`src/commands/status_cmd.rs:101-115`),
+- The `Sync:` line is `format_sync_line` (`src/commands/status_cmd.rs:95-109`),
   one fixed string per `TopLevelSyncState` variant:
   `corrupt or inaccessible state`, `active (pid=N)`, `attention required`,
   `pending retry`, `pending`, `current`, `auto-sync disabled`,
@@ -448,10 +448,10 @@ a backup next to the damaged file:
 
 | Trigger | Side effect | Site |
 |---------|-------------|------|
-| A library TOML fails to parse | copies it to `<library>.toml.corrupt.bak` | `src/library/persistence.rs:216` |
-| `libraries.toml` fails to parse | copies it to `libraries.toml.corrupt` | `src/library/manager.rs:62` |
-| `sync.toml` fails its integrity check | copies it to `sync.toml.corrupt.bak` and returns defaults | `src/config/sync_settings.rs:515-540` |
-| macOS legacy config directory detected | migrates the config directory | `src/library/manager.rs:45` → `src/utils/config.rs:166` |
+| A library TOML fails to parse | copies it to `<library>.toml.corrupt.bak` | `src/library/persistence.rs:215` |
+| `libraries.toml` fails to parse | copies it to `libraries.toml.corrupt` | `src/library/manager.rs:61` |
+| `sync.toml` fails its integrity check | copies it to `sync.toml.corrupt.bak` and returns defaults | `src/config/sync_settings.rs:609-653` |
+| macOS legacy config directory detected | migrates the config directory | `src/library/manager.rs:44` → `src/utils/config.rs:165` |
 
 These are the same "fail closed with a best-effort backup" paths used
 everywhere else in the codebase (see [persistence.md](persistence.md)); they
@@ -521,11 +521,11 @@ or `snp validate` for that.
   snapshot's message only ever contains a `FailureClass` code. In practice only
   `sync.attention.configuration` and `sync.attention.local_persistence` are
   reachable; `authentication`, `credential_store`, `conflict`, and `partial` are
-  not. `src/commands/doctor_cmd.rs:113-132`, `src/status_snapshot.rs:482-490`.
+  not. `src/commands/doctor_cmd.rs:113-131`, `src/status_snapshot.rs:491-501`.
 - **`LoadFailed` and `NotConfigured` configuration states both map to the
   top level `NotConfigured`** — the distinction only survives in the
   `sync.configuration` field and the `CONFIG_LOAD_FAILED` diagnostic.
-  `src/status_snapshot.rs:371-378`.
+  `src/status_snapshot.rs:387-388`.
 - **Only `ESRCH` proves a PID is dead.** `EPERM` and unknown errno mean the
   process is alive. `src/utils/process.rs:28-30`.
 - **A leftover lock file is normal.** `Drop` releases the kernel lock without
@@ -543,14 +543,14 @@ or `snp validate` for that.
   is replacing it.
 - **`executor_exit_code == -1` means "detached helper"**, not a crash — the
   worker has no executor process to report a code for.
-  `src/auto_sync/worker.rs:519-541`.
+  `src/auto_sync/worker.rs:527-549`.
 - **`config_fingerprint` is a `DefaultHasher` digest**, so its numeric value
   changes across Rust toolchain releases. Only the *comparison* against the
   stored value is meaningful; never persist or display it as a stable id.
-  `src/auto_sync/status.rs:319-329`.
+  `src/auto_sync/status.rs:317-327`.
 - **`snp sync clear-failure` does not touch the pending marker.** It resets
   the retry/attention state only; the work is still owed and the next
-  scheduled attempt will pick it up. `src/commands/sync_cmd.rs:611-634`.
+  scheduled attempt will pick it up. `src/commands/sync_cmd.rs:615-638`.
 - **The status file's CRC32 deliberately excludes `message`.** Editing a
   message does not invalidate the record.
-  `src/auto_sync/status.rs:186-216`.
+  `src/auto_sync/status.rs:184-214`.

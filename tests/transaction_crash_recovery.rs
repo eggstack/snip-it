@@ -484,7 +484,7 @@ operation = "live_op"
     }
 }
 
-// === PID reuse cannot steal a live lock (Workstream E) ===
+// === PID reuse cannot steal a live lock ===
 
 /// Verify that a lock with a different nonce cannot be removed even if the
 /// PID happens to match (simulating PID reuse). The nonce must be verified.
@@ -550,7 +550,7 @@ fn test_malformed_lock_not_silently_deleted() {
     );
 }
 
-// === Dry-run creates no transaction artifacts (Workstream D) ===
+// === Dry-run creates no transaction artifacts ===
 
 /// Verify that `snp restore --mode dry-run` creates no transaction
 /// journals, no locks, and no backup directories.
@@ -672,7 +672,7 @@ sha256 = "{index_hash}"
     assert!(!lib_path.exists(), "dry-run must not create library files");
 }
 
-// === Rollback creates no pending generation (Workstream D) ===
+// === Rollback creates no pending generation ===
 
 /// Verify that a rolled-back restore does not create a pending marker,
 /// since the restore was effectively undone.

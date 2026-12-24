@@ -1,6 +1,6 @@
 //! **Layer: Integration Test**
 //!
-//! Barrier-controlled backup concurrency tests (Workstream J).
+//! Barrier-controlled backup concurrency tests.
 //!
 //! These tests prove that `snp backup` sees a complete before-state or
 //! complete after-state while real writers are paused inside multi-file

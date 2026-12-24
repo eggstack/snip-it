@@ -760,7 +760,7 @@ sha256 = "{index_hash}"
     );
 }
 
-// === 17. Windows drive-relative path rejection (Workstream G) ===
+// === 17. Windows drive-relative path rejection ===
 
 /// Verify that Windows drive-relative paths like "C:foo.toml" are rejected
 /// by the backup path validator, even on non-Windows platforms.
@@ -793,7 +793,7 @@ sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     );
 }
 
-// === 18. UNC path rejection (Workstream G) ===
+// === 18. UNC path rejection ===
 
 /// Verify that Windows UNC paths are rejected.
 #[test]
@@ -822,7 +822,7 @@ sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     assert!(!output.status.success(), "restore should reject UNC path");
 }
 
-// === 19. Duplicate incoming snippet IDs rejected (Workstream G) ===
+// === 19. Duplicate incoming snippet IDs rejected ===
 
 /// Verify that a backup with duplicate snippet IDs within the same library
 /// is rejected during restore validation.
