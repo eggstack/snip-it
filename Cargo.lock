@@ -990,9 +990,9 @@ dependencies = [
 
 [[package]]
 name = "eggserve-server"
-version = "0.5.0"
+version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a43e40e45fe5b40eb9af2c4f7481d3645dc7d612b660a4f4cdf82348934a141a"
+checksum = "d1bb4601a9f986e0cb0793fb72078f4492ec5c0b5dc79137a87cd3ff11586f31"
 dependencies = [
  "bytes",
  "eggserve-primitives",

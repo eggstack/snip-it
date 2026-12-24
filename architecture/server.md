@@ -57,8 +57,8 @@ server's own updater transport is cross-referenced from
 ```
 
 Dependencies (`snip-sync/Cargo.toml`): `tonic 0.14` (+ `prost 0.14`,
-`snip-proto` stubs), `eggserve-server =0.4.0` +
-`eggserve-primitives =0.2.2` with default features off, `sqlx 0.9`
+`snip-proto` stubs), `eggserve-server =0.5.3` +
+`eggserve-primitives =0.2.5` with default features off, `sqlx 0.9`
 (`sqlite`, `runtime-tokio`, `chrono`), `argon2 0.6`, `sha2 0.11`,
 `subtle 2`, `prometheus 0.14`, `base64 0.23`, `toml 1.1`, `tokio`
 (`macros`, `rt-multi-thread`, `signal`), `tokio-stream`, `clap 4.5`,
@@ -588,7 +588,7 @@ idempotent and the server offers no way to deduplicate them:
 
 **File**: `snip-sync/src/http.rs` (230 lines). One concrete two-route
 leaf service built with `eggserve_server::service_fn_head`; only
-`eggserve-server =0.4.0` and `eggserve-primitives =0.2.2` are used
+`eggserve-server =0.5.3` and `eggserve-primitives =0.2.5` are used
 (`snip-sync/Cargo.toml:39-40`).
 
 | Endpoint | Methods | Auth | Body |
