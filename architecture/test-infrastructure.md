@@ -1205,18 +1205,18 @@ The third test pins module visibility: `clipboard`, `diagnostics`,
 fn snp_updater_pins_lean_eggfetch_profile() {
     ...
     assert!(
-        source.contains("eggfetch-core = { version = \"=0.4.0\""),
-        "snp updater must pin eggfetch-core =0.4.0"
+        source.contains("eggfetch-core = { version = \"=0.4.1\""),
+        "snp updater must pin eggfetch-core =0.4.1"
     );
     assert!(source.contains("\"standard-http1\""), ...);
     assert!(source.contains("\"redirects\""), ...);
 }
 ```
 
-The pin is `=0.4.0`, matching `Cargo.toml:164`:
+The pin is `=0.4.1`, matching `Cargo.toml:164`:
 
 ```toml
-eggfetch-core = { version = "=0.4.0", default-features = false, features = [
+eggfetch-core = { version = "=0.4.1", default-features = false, features = [
     "standard-http1",
     "redirects",
     "tls-rustls",
