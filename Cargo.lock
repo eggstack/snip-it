@@ -980,9 +980,9 @@ dependencies = [
 
 [[package]]
 name = "eggserve-primitives"
-version = "0.2.5"
+version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8aa731afbe008022b79a28ecf4a1347668263449a8be79bd4693c20a3be09569"
+checksum = "dece49a3aa9d0d31293ef8cfad9383479e4443797e804cb24f25948c7a36384d"
 dependencies = [
  "bytes",
  "futures-util",
@@ -990,9 +990,9 @@ dependencies = [
 
 [[package]]
 name = "eggserve-server"
-version = "0.5.3"
+version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d1bb4601a9f986e0cb0793fb72078f4492ec5c0b5dc79137a87cd3ff11586f31"
+checksum = "cdab9456549ee6115cdaf336a89f0269d76b31d15f0e4db594426a805fd9d70e"
 dependencies = [
  "bytes",
  "eggserve-primitives",
@@ -3611,7 +3611,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
